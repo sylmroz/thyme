@@ -130,6 +130,10 @@ void CameraController::dispatchEvent(const MousePositionEvent& mouse_position_ev
         m_rotate_offset.x = mouse_position_event.position.x - m_pos.x;
         m_rotate_offset.y = m_pos.y - mouse_position_event.position.y;
     }
+    if (m_mouse_middle_button_pressed) {
+        m_move_scroll_offset.y += (m_pos.x - mouse_position_event.position.x) / 4;
+        m_move_scroll_offset.z += (mouse_position_event.position.y - m_pos.y) / 4;
+    }
     m_pos = mouse_position_event.position;
 }
 
@@ -137,11 +141,17 @@ void CameraController::dispatchEvent(const MouseButtonPressedEvent& mouse_button
     if (mouse_button_pressed_event.button == MouseButton::button_left) {
         m_mouse_left_button_pressed = true;
     }
+    if (mouse_button_pressed_event.button == MouseButton::button_middle) {
+        m_mouse_middle_button_pressed = true;
+    }
 }
 
 void CameraController::dispatchEvent(const MouseButtonReleasedEvent& mouse_button_released_event) {
     if (mouse_button_released_event.button == MouseButton::button_left) {
         m_mouse_left_button_pressed = false;
+    }
+    if (mouse_button_released_event.button == MouseButton::button_middle) {
+        m_mouse_middle_button_pressed = false;
     }
 }
 
@@ -168,7 +178,7 @@ void CameraController::dispatchEvent(const KeyReleasedEvent& key_released_event)
 }
 
 void CameraController::dispatchEvent(const MouseWheelEvent& mouse_wheel_event) {
-    m_move_scroll_offset += mouse_wheel_event.wheel * m_move_speed * 2;
+    m_move_scroll_offset += glm::vec3(mouse_wheel_event.wheel * m_move_speed * 2, 0.0f);
 }
 
 void CameraController::update(float dt) {
@@ -177,7 +187,7 @@ void CameraController::update(float dt) {
                 camera.get().move((m_move_scroll_offset + m_move_keyboard_offset) * dt);
                 camera.get().rotate(m_rotate_offset * dt * m_rotate_speed);
                 m_rotate_offset = glm::vec2(0.0f, 0.0f);
-                m_move_scroll_offset = glm::vec2(0.0f, 0.0f);
+                m_move_scroll_offset = glm::vec3(0.0f);
             },
             m_camera);
 }

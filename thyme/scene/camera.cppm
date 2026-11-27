@@ -101,9 +101,10 @@ public:
         return m_view_projection_matrix;
     }
 
-    auto move(const glm::vec2 offset) noexcept -> void {
+    auto move(const glm::vec3 offset) noexcept -> void {
         m_position += m_front * glm::vec3(offset.x);
         m_position += m_right * glm::vec3(offset.y);
+        m_position += glm::cross(m_right, m_front) * glm::vec3(offset.z);
         updateViewMatrix();
     }
 
@@ -237,14 +238,15 @@ public:
 
 private:
     Camera m_camera;
-    glm::vec2 m_pos{ 0.0f, 0.0f };
+    glm::vec2 m_pos{ 0.0f };
     bool m_mouse_left_button_pressed{ false };
+    bool m_mouse_middle_button_pressed{ false };
     float m_move_speed{ 1.0f };
     float m_rotate_speed{ 5.0f };
 
-    glm::vec2 m_move_keyboard_offset{ 0.0f, 0.0f };
-    glm::vec2 m_move_scroll_offset{0.0f, 0.0f};
-    glm::vec2 m_rotate_offset{ 0.0f, 0.0f };
+    glm::vec3 m_move_keyboard_offset{ 0.0f};
+    glm::vec3 m_move_scroll_offset{0.0f};
+    glm::vec2 m_rotate_offset{ 0.0f};
 };
 
 }// namespace th

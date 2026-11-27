@@ -40,6 +40,7 @@ public:
 
 
     vk::raii::CommandPool m_command_pool;
+
 private:
     vk::raii::Queue m_queue;
     VulkanCommandBuffersPool2 m_command_buffers_pool;
@@ -51,10 +52,13 @@ template <typename T>
 class UniformBuffer {
 public:
     UniformBuffer(Renderer& renderer, const vma::raii::Allocator& allocator)
-        : m_renderer(renderer), m_uniform_buffer_array(allocator, renderer.getFramesInFlightCount()) {}
+        : m_get_current_frame_index([&renderer] {
+              return renderer.getCurrentFrameIndex();
+          }),
+          m_uniform_buffer_array(allocator, renderer.getFramesInFlightCount()) {}
 
     void update(const T& value) {
-        m_uniform_buffer_array.update(value, m_renderer.getCurrentFrameIndex());
+        m_uniform_buffer_array.update(value, m_get_current_frame_index());
     }
 
     [[nodiscard]] auto getDescriptorBufferInfos() const noexcept -> std::vector<vk::DescriptorBufferInfo> {
@@ -62,13 +66,13 @@ public:
     }
 
 private:
-    Renderer& m_renderer;
+    std::function<std::uint32_t()> m_get_current_frame_index;
     VulkanUniformBuffer2<T> m_uniform_buffer_array;
 };
 
 template <typename T>
 auto Renderer::createUniformBuffer(const vma::raii::Allocator& allocator) -> UniformBuffer<T> {
-    return UniformBuffer<T>{*this, allocator};
+    return UniformBuffer<T>{ *this, allocator };
 }
 
 }// namespace th

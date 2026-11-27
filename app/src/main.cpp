@@ -80,7 +80,7 @@ public:
           m_camera_controller(std::ref(m_camera), m_window_events_handlers),
           m_temporary_render_target(m_swapchain, m_allocator, m_logical_device) {};
 
-    void update(float dt, th::RenderGraph& render_graph) override {
+    void update(const float dt, th::RenderGraph& render_graph) override {
         m_camera_controller.update(dt);
         m_camera.setResolution(m_window.getFrameBufferSize());
         m_uniform_buffer.update(m_camera.getViewProjectionMatrix());
