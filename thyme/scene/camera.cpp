@@ -121,11 +121,6 @@ CameraController::CameraController(Camera camera, WindowEventsHandlers& window_e
 }
 
 void CameraController::dispatchEvent(const MousePositionEvent& mouse_position_event) {
-    static auto is_first_mouse_position{ true };
-    if (is_first_mouse_position) {
-        m_pos = mouse_position_event.position;
-        is_first_mouse_position = false;
-    }
     if (m_mouse_left_button_pressed) {
         m_rotate_offset.x = mouse_position_event.position.x - m_pos.x;
         m_rotate_offset.y = m_pos.y - mouse_position_event.position.y;

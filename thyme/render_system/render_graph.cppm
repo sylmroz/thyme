@@ -4,6 +4,7 @@ import std;
 import vulkan;
 
 import th.render_system.vulkan;
+import th.render_system.texture_manager;
 
 export namespace th {
 
@@ -12,11 +13,6 @@ struct RenderGraphResource {
 };
 
 struct RenderGraphImageResource {
-    ImageTransition transition;
-    std::string name;
-};
-
-struct RenderGraphImageResource2 {
     RenderGraphResource resource;
     ImageTransition transition;
 };
@@ -32,36 +28,22 @@ public:
         return resource;
     }
 
-    [[nodiscard]] auto getReadDependency() const -> std::span<const RenderGraphImageResource2> {
+    [[nodiscard]] auto getReadDependency() const -> std::span<const RenderGraphImageResource> {
         return m_read_textures;
     }
 
-    [[nodiscard]] auto getWriteDependency() const -> std::span<const RenderGraphImageResource2> {
+    [[nodiscard]] auto getWriteDependency() const -> std::span<const RenderGraphImageResource> {
         return m_write_textures;
     }
 
 private:
-    std::vector<RenderGraphImageResource2> m_read_textures;
-    std::vector<RenderGraphImageResource2> m_write_textures;
-};
-
-struct RenderGraphTextureCreateInfo {
-    vk::Extent3D extent;
-    vk::Format format;
-    vk::ImageUsageFlags usage;
-    vk::ImageCreateFlags flags;
-    vk::ImageUsageFlags m_image_usage_flags;
-    vk::MemoryPropertyFlags m_memory_property_flags;
-    vk::ImageAspectFlags m_aspect_flags;
-    vk::SampleCountFlagBits m_msaa;
-    vk::ImageTiling tiling;
-    std::uint32_t m_mip_levels{ 1 };
-    std::string name;
+    std::vector<RenderGraphImageResource> m_read_textures;
+    std::vector<RenderGraphImageResource> m_write_textures;
 };
 
 struct RenderGraphTransientTarget {
+    TextureCreateInfo create_info;
     std::string name;
-    vk::Image image; // temporary here
 };
 
 struct RenderGraphPersistentTarget {
@@ -73,7 +55,7 @@ using RenderGraphTarget = std::variant<RenderGraphPersistentTarget, RenderGraphT
 
 struct RenderGraphContext {
     std::uint32_t frame_index;
-    std::span<const RenderGraphTarget> targets;
+    std::function<TextureData(RenderGraphResource)> getTexture;
     std::span<const GpuStaticMesh> meshes;
 };
 
@@ -114,7 +96,7 @@ public:
 
     [[nodiscard]] auto addTextureResource(std::string_view texture_name, RenderTarget& resource) -> RenderGraphResource;
 
-    [[nodiscard]] auto addTextureResource(std::string_view texture_name) -> RenderGraphResource;
+    [[nodiscard]] auto addTextureResource(std::string_view texture_name, TextureCreateInfo texture_create_info) -> RenderGraphResource;
 
     void compile();
 
@@ -130,7 +112,7 @@ private:
     [[nodiscard]] auto recordResourcesTouches() const -> std::vector<std::vector<TouchType>>;
     [[nodiscard]] auto computeResourceLifetime(const std::vector<std::vector<TouchType>>& touches_list) const
             -> std::vector<ResourceLifetime>;
-    [[nodiscard]] auto cullPasses(const std::vector<std::vector<TouchType>>& touches_list) const -> std::vector<bool>;
+    // [[nodiscard]] auto cullPasses(const std::vector<std::vector<TouchType>>& touches_list) const -> std::vector<bool>;
 
 private:
     std::vector<Pass> m_passes;
@@ -141,8 +123,11 @@ private:
     std::unordered_map<std::string, RenderTarget*> m_textures;
 
     std::vector<RenderGraphTarget> m_resources;
+    std::vector<ImageTransition> m_resources_transition;
 
     std::vector<std::uint32_t> m_sorted_passes;
+
+    TextureManager m_texture_manager;
 };
 
 }// namespace th

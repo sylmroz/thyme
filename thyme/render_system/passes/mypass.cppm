@@ -160,10 +160,10 @@ public:
                           });
 
             return [=](const RenderGraphContext& context, const vk::CommandBuffer command_buffer) -> void {
-                const auto texture = std::get<RenderGraphPersistentTarget>(context.targets[resource.id]);
+                const auto texture = context.getTexture(resource);
                 constexpr auto clear_color_values = vk::ClearValue(vk::ClearColorValue(1.0f, 0.0f, 1.0f, 1.0f));
                 const auto color_attachment = vk::RenderingAttachmentInfo{
-                    .imageView = texture.target.getImageView(),
+                    .imageView = texture.image_view,
                     .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
                     .resolveMode = vk::ResolveModeFlagBits::eNone,
                     /*.resolveImageView = m_resolve_color_image_memory.getImageView(),
@@ -174,7 +174,7 @@ public:
                 };
                 const auto rendering_info = vk::RenderingInfo{
                     .renderArea = vk::Rect2D{ .offset = vk::Offset2D{ .x = 0, .y = 0 },
-                                              .extent = texture.target.getResolution() },
+                                              .extent = vk::Extent2D(texture.extent.width, texture.extent.height) },
                     .layerCount = 1,
                     .viewMask = 0,
                     .colorAttachmentCount = 1,

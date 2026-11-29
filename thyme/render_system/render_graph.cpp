@@ -4,21 +4,28 @@ module th.render_system.render_graph;
 
 import std;
 
+import th.core.utils;
+
+
 auto th::RenderGraph::addTextureResource(const std::string_view texture_name, RenderTarget& resource)
         -> RenderGraphResource {
     return getResourceIfExist(texture_name)
             .or_else([&](auto) -> std::expected<RenderGraphResource, std::monostate> {
                 m_resources.emplace_back(
                         RenderGraphPersistentTarget{ .target = resource, .name = std::string(texture_name) });
+                m_resources_transition.emplace_back();
                 return RenderGraphResource{ .id = static_cast<std::uint32_t>(m_resources.size() - 1) };
             })
             .value();
 }
 
-auto th::RenderGraph::addTextureResource(const std::string_view texture_name) -> RenderGraphResource {
+auto th::RenderGraph::addTextureResource(const std::string_view texture_name, TextureCreateInfo texture_create_info)
+        -> RenderGraphResource {
     return getResourceIfExist(texture_name)
             .or_else([&](auto) -> std::expected<RenderGraphResource, std::monostate> {
-                m_resources.emplace_back(RenderGraphTransientTarget{ .name = std::string(texture_name) });
+                m_resources.emplace_back(RenderGraphTransientTarget{ .create_info = std::move(texture_create_info),
+                                                                     .name = std::string(texture_name) });
+                m_resources_transition.emplace_back();
                 return RenderGraphResource{ .id = static_cast<std::uint32_t>(m_resources.size() - 1) };
             })
             .value();
@@ -40,11 +47,21 @@ void th::RenderGraph::compile() {
 
         for (const auto resources = render_graph_builder.getWriteDependency(); auto& [handle, transition] : resources) {
             auto& texture = m_resources[handle.id];
+            auto& last_transition_state = m_resources_transition[handle.id];
             std::visit(
-                    [&dependency_tracker, transition](auto&& arg) {
+                    [&last_transition_state, &dependency_tracker, transition](auto&& arg) {
                         using T = std::decay_t<decltype(arg)>;
                         if constexpr (std::is_same_v<T, RenderGraphPersistentTarget>) {
                             dependency_tracker.addImageBarrier(arg.target.getImageMemoryBarrier(transition));
+                            last_transition_state = transition;
+                        } else if constexpr (std::is_same_v<T, RenderGraphTransientTarget>) {
+                            if (last_transition_state.layout != transition.layout
+                                || last_transition_state.access_flag_bits != transition.access_flag_bits
+                                || last_transition_state.pipeline_stage != transition.pipeline_stage) {
+                                dependency_tracker.addImageBarrier(vk::ImageMemoryBarrier2{
+
+                                });
+                            }
                         }
                     },
                     texture);
@@ -69,7 +86,24 @@ void th::RenderGraph::execute(const vk::CommandBuffer command_buffer,
                                       meshes) {
     const RenderGraphContext render_graph_context{
         .frame_index = frame_index,
-        .targets = m_resources,
+        .getTexture = [this](const RenderGraphResource resource) {
+            const auto texture = m_resources[resource.id];
+            return std::visit(Overload{
+                [this](const RenderGraphPersistentTarget& persistent_target) {
+                    const auto res = persistent_target.target.getResolution();
+                    return TextureData{
+                        .image =  persistent_target.target.getImage(),
+                        .image_view = persistent_target.target.getImageView(),
+                        .extent = vk::Extent3D(res.width, res.height, 1),
+                    };
+                },
+                [this](const RenderGraphTransientTarget& transient_target) {
+                    // m_texture_manager.getTexture();
+                    return TextureData{
+                    };
+                }
+            }, texture);
+        },
         .meshes = meshes,
     };
     for (const auto index : m_sorted_passes) {

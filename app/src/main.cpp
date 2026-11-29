@@ -84,7 +84,7 @@ public:
         m_camera_controller.update(dt);
         m_camera.setResolution(m_window.getFrameBufferSize());
         m_uniform_buffer.update(m_camera.getViewProjectionMatrix());
-        // m_temporary_render_target = TemporaryRenderTarget(m_swapchain, m_allocator, m_logical_device);
+
         const auto resource = render_graph.addTextureResource("new_resource", m_temporary_render_target);
         m_my_pass.setup(render_graph, resource);
 

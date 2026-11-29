@@ -1,11 +1,13 @@
 SET(MODULE_FILES
         render_graph.cppm
         renderer.cppm
+        texture_manager.cppm
 )
 
 set(SRC_FILES
         render_graph.cpp
         renderer.cpp
+        texture_manager.cpp
 )
 
 target_sources(${PROJECT_NAME}
