@@ -60,12 +60,12 @@ struct RenderGraphContext {
 };
 
 using ExecuteFunction = std::function<void(const RenderGraphContext&, vk::CommandBuffer)>;
-using setup_function = std::function<ExecuteFunction(RenderGraphBuilder&)>;
+using SetupFunction = std::function<ExecuteFunction(RenderGraphBuilder&)>;
 
 class RenderGraph {
 
     struct Pass {
-        setup_function setup;
+        SetupFunction setup;
         std::string name;
     };
 
@@ -90,7 +90,7 @@ class RenderGraph {
     };
 
 public:
-    void addPass(std::string pass_name, setup_function setup) {
+    void addPass(std::string pass_name, SetupFunction setup) {
         m_passes.emplace_back(std::move(setup), std::move(pass_name));
     }
 

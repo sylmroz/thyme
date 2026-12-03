@@ -40,15 +40,8 @@ add_subdirectory(scene)
 add_subdirectory(ui)
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
-		CXX_STANDARD 26
+		CXX_STANDARD 23
 		CXX_EXTENSIONS OFF)
-
-if(MSVC)
-	set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD_REQUIRED OFF)
-	target_compile_options(${PROJECT_NAME} PRIVATE /std:c++latest)
-else()
-	set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD_REQUIRED ON)
-endif()
 
 if (LOGGER_USE_STD_PRINT)
 	add_compile_definitions(LOGGER_USE_STD_PRINT)
@@ -57,23 +50,13 @@ endif ()
 configure_file(version.hpp.in version.hpp)
 
 target_include_directories(${PROJECT_NAME}
-	PUBLIC
-		#$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-		#$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
-		#$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 	PRIVATE
 		${Stb_INCLUDE_DIR}
 )
 
-target_precompile_headers(${PROJECT_NAME}
-    PRIVATE
-		<ctime>
-		<compare>
-)
-
 find_package(spdlog REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
-find_package(Vulkan 1.4.335 REQUIRED)
+find_package(Vulkan REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(Stb REQUIRED)
 find_package(unofficial-vulkan-memory-allocator-hpp CONFIG REQUIRED)

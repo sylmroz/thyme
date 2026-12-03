@@ -5,7 +5,7 @@ set(header_path "${${PROJECT_NAME}_SOURCE_DIR}/include")
 add_executable(${PROJECT_NAME} "src/main.cpp")
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
-		CXX_STANDARD 26
+		CXX_STANDARD 23
 		CXX_EXTENSIONS OFF)
 
 target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_BINARY_DIR} ${header_path})
