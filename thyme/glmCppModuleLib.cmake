@@ -37,9 +37,3 @@ target_sources(glmCppModule
         BASE_DIRS ${Stb_INCLUDE_DIR}/glm
         FILES ${Stb_INCLUDE_DIR}/glm/glm.cppm
 )
-
-# Add the vulkan.cppm file directly as a source file
-target_sources(glmCppModule
-        PRIVATE
-        ${Stb_INCLUDE_DIR}/glm/glm.cppm
-)

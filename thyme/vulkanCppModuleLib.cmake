@@ -35,9 +35,3 @@ target_sources(VulkanCppModule
         FILES
         "${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm" ${Vulkan_INCLUDE_DIR}/vulkan/vulkan_video.cppm
 )
-
-# Add the vulkan.cppm file directly as a source file
-target_sources(VulkanCppModule
-        PRIVATE
-        "${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm" ${Vulkan_INCLUDE_DIR}/vulkan/vulkan_video.cppm
-)
