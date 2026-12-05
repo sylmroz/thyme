@@ -29,16 +29,16 @@ void copyImage(const vk::CommandBuffer command_buffer, const vk::Image src_image
         .srcSubresource =
                 vk::ImageSubresourceLayers{
                         .aspectMask = vk::ImageAspectFlagBits::eColor,
-                        .mipLevel = 0,
-                        .baseArrayLayer = 0,
-                        .layerCount = 1,
+                        .mipLevel = 0u,
+                        .baseArrayLayer = 0u,
+                        .layerCount = 1u,
                 },
         .dstSubresource =
                 vk::ImageSubresourceLayers{
                         .aspectMask = vk::ImageAspectFlagBits::eColor,
-                        .mipLevel = 0,
-                        .baseArrayLayer = 0,
-                        .layerCount = 1,
+                        .mipLevel = 0u,
+                        .baseArrayLayer = 0u,
+                        .layerCount = 1u,
                 },
         .extent = src_resolution,
     };
@@ -57,16 +57,16 @@ void blitImage(const vk::CommandBuffer command_buffer, const vk::Image src_image
         .srcSubresource =
                 vk::ImageSubresourceLayers{
                         .aspectMask = vk::ImageAspectFlagBits::eColor,
-                        .mipLevel = 0,
-                        .baseArrayLayer = 0,
-                        .layerCount = 1,
+                        .mipLevel = 0u,
+                        .baseArrayLayer = 0u,
+                        .layerCount = 1u,
                 },
         .srcOffsets =
                 std::array{
                         vk::Offset3D{},
-                        vk::Offset3D{ .x = static_cast<int32_t>(src_resolution.width),
-                                      .y = static_cast<int32_t>(src_resolution.height),
-                                      .z = static_cast<int32_t>(src_resolution.depth) },
+                        vk::Offset3D{ .x = static_cast<std::int32_t>(src_resolution.width),
+                                      .y = static_cast<std::int32_t>(src_resolution.height),
+                                      .z = static_cast<std::int32_t>(src_resolution.depth) },
                 },
         .dstSubresource =
                 vk::ImageSubresourceLayers{
@@ -78,9 +78,9 @@ void blitImage(const vk::CommandBuffer command_buffer, const vk::Image src_image
         .dstOffsets =
                 std::array{
                         vk::Offset3D{},
-                        vk::Offset3D{ .x = static_cast<int32_t>(dst_resolution.width),
-                                      .y = static_cast<int32_t>(dst_resolution.height),
-                                      .z = static_cast<int32_t>(dst_resolution.depth) },
+                        vk::Offset3D{ .x = static_cast<std::int32_t>(dst_resolution.width),
+                                      .y = static_cast<std::int32_t>(dst_resolution.height),
+                                      .z = static_cast<std::int32_t>(dst_resolution.depth) },
                 },
     };
 
@@ -127,13 +127,41 @@ auto VulkanImageMemoryCreator::create(const vk::raii::PhysicalDevice& physical_d
                                      .viewType = vk::ImageViewType::e2D,
                                      .format = m_format,
                                      .subresourceRange = vk::ImageSubresourceRange{ .aspectMask = m_aspect_flags,
-                                                                                    .baseMipLevel = 0,
+                                                                                    .baseMipLevel = 0u,
                                                                                     .levelCount = m_mip_levels,
-                                                                                    .baseArrayLayer = 0,
-                                                                                    .layerCount = 1 } });
+                                                                                    .baseArrayLayer = 0u,
+                                                                                    .layerCount = 1u } });
     return ImageMemoryImageView{ .image = std::move(image),
                                  .memory = std::move(memory),
                                  .image_view = std::move(image_view) };
+}
+
+auto createTexture(const vma::raii::Allocator& allocator, const vk::raii::Device& device,
+                   const TextureCreateInfo& texture_create_info) -> ImageMemoryImageView2 {
+    auto image = allocator.createImage(
+            vk::ImageCreateInfo{
+                    .imageType = vk::ImageType::e2D,
+                    .format = texture_create_info.format,
+                    .extent = texture_create_info.extent,
+                    .mipLevels = texture_create_info.mip_levels,
+                    .arrayLayers = 1u,
+                    .samples = texture_create_info.msaa,
+                    .tiling = texture_create_info.tiling,
+                    .usage = texture_create_info.usage,
+                    .sharingMode = vk::SharingMode::eExclusive,
+            },
+            vma::AllocationCreateInfo{ .flags = vma::AllocationCreateFlagBits::eDedicatedMemory,
+                                       .usage = vma::MemoryUsage::eAuto });
+    auto image_view = device.createImageView(vk::ImageViewCreateInfo{
+            .image = image,
+            .viewType = vk::ImageViewType::e2D,
+            .format = texture_create_info.format,
+            .subresourceRange = vk::ImageSubresourceRange{ .aspectMask = texture_create_info.aspect_flags,
+                                                           .baseMipLevel = 0u,
+                                                           .levelCount = texture_create_info.mip_levels,
+                                                           .baseArrayLayer = 0u,
+                                                           .layerCount = 1u } });
+    return ImageMemoryImageView2{ .image = std::move(image), .image_view = std::move(image_view) };
 }
 
 auto VulkanImageMemoryCreator::create2(const vma::raii::Allocator& allocator, const vk::raii::Device& device,
@@ -157,10 +185,10 @@ auto VulkanImageMemoryCreator::create2(const vma::raii::Allocator& allocator, co
                                      .viewType = vk::ImageViewType::e2D,
                                      .format = m_format,
                                      .subresourceRange = vk::ImageSubresourceRange{ .aspectMask = m_aspect_flags,
-                                                                                    .baseMipLevel = 0,
+                                                                                    .baseMipLevel = 0u,
                                                                                     .levelCount = m_mip_levels,
-                                                                                    .baseArrayLayer = 0,
-                                                                                    .layerCount = 1 } });
+                                                                                    .baseArrayLayer = 0u,
+                                                                                    .layerCount = 1u } });
     return ImageMemoryImageView2{ .image = std::move(image), .image_view = std::move(image_view) };
 }
 

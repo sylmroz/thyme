@@ -38,6 +38,10 @@ public:
         m_meshes.push_back(std::forward<GpuStaticMesh>(mesh));
     }
 
+    void flush(const vk::raii::Device& device) {
+        m_command_buffers_pool.flush(device);
+    }
+
 
     vk::raii::CommandPool m_command_pool;
 

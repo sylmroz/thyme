@@ -14,6 +14,7 @@ import th.platform.glfw.glfw_window;
 import th.render_system.vulkan;
 import th.render_system.render_graph;
 import th.render_system.passes;
+import th.render_system.texture_manager;
 
 namespace th {
 
@@ -90,21 +91,16 @@ void WindowedApplication::run() {
                                              rect_indices,
                                              rect_vertices));
 
+    TextureManager texture_manager([this](const TextureCreateInfo& texture_create_info) {
+        return createTexture(m_allocator, m_logical_device, texture_create_info);
+    });
+
+    m_window_events_handlers.addEventListener<WindowResizedEvent>([this](WindowResizedEvent) {
+        m_renderer.flush(m_logical_device);
+    });
+
     while (!m_window.shouldClose()) {
         m_window.poolEvents();
-
-        RenderGraph render_graph;
-        update(getDT(), render_graph);
-        const auto swapchain_rg_resource = render_graph.addTextureResource("swapchain", m_swapchain);
-        render_graph.addPass("present", [swapchain_rg_resource](RenderGraphBuilder& builder) {
-            builder.read(swapchain_rg_resource,
-                          ImageTransition{ .layout = vk::ImageLayout::ePresentSrcKHR,
-                                           .pipeline_stage = vk::PipelineStageFlagBits2::eBottomOfPipe });
-
-            return [=](const RenderGraphContext&, vk::CommandBuffer) -> void {
-
-            };
-        });
 
         if (m_window.isMinimalized()) {
             continue;
@@ -113,6 +109,19 @@ void WindowedApplication::run() {
         if (!wait_for_frame_semaphore.has_value()) {
             continue;
         }
+
+        RenderGraph render_graph(texture_manager);
+        update(getDT(), render_graph);
+        const auto swapchain_rg_resource = render_graph.addTextureResource("swapchain", m_swapchain);
+        render_graph.addPass("present", [swapchain_rg_resource](RenderGraphBuilder& builder) {
+            builder.read(swapchain_rg_resource,
+                         ImageTransition{ .layout = vk::ImageLayout::ePresentSrcKHR,
+                                          .pipeline_stage = vk::PipelineStageFlagBits2::eBottomOfPipe });
+
+            return [=](const RenderGraphContext&, vk::CommandBuffer) -> void {
+
+            };
+        });
 
         m_renderer.beginFrame(m_logical_device, wait_for_frame_semaphore.value().image_available_semaphore);
         m_renderer.draw(m_logical_device, render_graph, m_swapchain.getResolution());

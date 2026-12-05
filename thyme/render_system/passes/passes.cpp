@@ -21,11 +21,11 @@ void copyTextureToTexturePass(std::string name, RenderGraph& render_graph, Rende
         {
             const auto from_texture_data = context.getTexture(from);
             const auto to_texture_data = context.getTexture(to);
-            if (from_texture_data.extent != to_texture_data.extent) {
+            if (from_texture_data.texture_data.extent != to_texture_data.texture_data.extent) {
                 // TODO! Format extent
                 // throw std::runtime_error(std::format("Cannot copy image if resolutions are different! Src: {}, Dst: {}", from_resolution, to_resolution));
             }
-            copyImage(command_buffer, from_texture_data.image, from_texture_data.extent, to_texture_data.image);
+            copyImage(command_buffer, from_texture_data.image, from_texture_data.texture_data.extent, to_texture_data.image);
         };
     });
 }

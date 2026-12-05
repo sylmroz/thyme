@@ -12,33 +12,40 @@ struct RenderGraphResource {
     std::uint32_t id;
 };
 
+enum struct AccessType {
+    Read,
+    Write
+};
+
+struct RenderGraphResourceTransition {
+    ImageTransition transition;
+    AccessType access_type;
+};
+
 struct RenderGraphImageResource {
     RenderGraphResource resource;
-    ImageTransition transition;
+    RenderGraphResourceTransition transition;
 };
 
 class RenderGraphBuilder {
 public:
     void read(const RenderGraphResource resource, const ImageTransition& transition) {
-        m_read_textures.emplace_back(resource, transition);
+        m_textures.emplace_back(
+                resource, RenderGraphResourceTransition{ .transition = transition, .access_type = AccessType::Read });
     }
 
     auto write(RenderGraphResource resource, const ImageTransition& transition) -> RenderGraphResource {
-        m_write_textures.emplace_back(resource, transition);
+        m_textures.emplace_back(
+                resource, RenderGraphResourceTransition{ .transition = transition, .access_type = AccessType::Write });
         return resource;
     }
 
-    [[nodiscard]] auto getReadDependency() const -> std::span<const RenderGraphImageResource> {
-        return m_read_textures;
-    }
-
-    [[nodiscard]] auto getWriteDependency() const -> std::span<const RenderGraphImageResource> {
-        return m_write_textures;
+    [[nodiscard]] auto getTextures() const -> std::span<const RenderGraphImageResource> {
+        return m_textures;
     }
 
 private:
-    std::vector<RenderGraphImageResource> m_read_textures;
-    std::vector<RenderGraphImageResource> m_write_textures;
+    std::vector<RenderGraphImageResource> m_textures;
 };
 
 struct RenderGraphTransientTarget {
@@ -69,14 +76,16 @@ class RenderGraph {
         std::string name;
     };
 
-    struct ExecutePass {
-        ExecuteFunction exec;
-        DependencyTracker dependency_tracker;
+
+    struct ImageGraphTransition {
+        RenderGraphResource resource;
+        ImageTransition from;
+        ImageTransition to;
     };
 
-    enum struct AccessType {
-        Read,
-        Write
+    struct ExecutePass {
+        ExecuteFunction exec;
+        std::vector<ImageGraphTransition> transitions;
     };
 
     struct TouchType {
@@ -90,13 +99,16 @@ class RenderGraph {
     };
 
 public:
+    explicit RenderGraph(TextureManager& texture_manager);
+
     void addPass(std::string pass_name, SetupFunction setup) {
         m_passes.emplace_back(std::move(setup), std::move(pass_name));
     }
 
     [[nodiscard]] auto addTextureResource(std::string_view texture_name, RenderTarget& resource) -> RenderGraphResource;
 
-    [[nodiscard]] auto addTextureResource(std::string_view texture_name, TextureCreateInfo texture_create_info) -> RenderGraphResource;
+    [[nodiscard]] auto addTextureResource(std::string_view texture_name, TextureCreateInfo texture_create_info)
+            -> RenderGraphResource;
 
     void compile();
 
@@ -107,7 +119,7 @@ private:
             -> std::expected<RenderGraphResource, std::monostate>;
     void setupPasses();
 
-    [[nodiscard]] auto buildAdjacencyList() -> std::vector<std::vector<int>>;
+    [[nodiscard]] auto buildAdjacencyList() const -> std::vector<std::vector<int>>;
     void topologicalSort(const std::vector<std::vector<int>>& adjacency_list);
     [[nodiscard]] auto recordResourcesTouches() const -> std::vector<std::vector<TouchType>>;
     [[nodiscard]] auto computeResourceLifetime(const std::vector<std::vector<TouchType>>& touches_list) const
@@ -123,11 +135,11 @@ private:
     std::unordered_map<std::string, RenderTarget*> m_textures;
 
     std::vector<RenderGraphTarget> m_resources;
-    std::vector<ImageTransition> m_resources_transition;
+    std::vector<RenderGraphResourceTransition> m_resources_transition;
 
     std::vector<std::uint32_t> m_sorted_passes;
 
-    TextureManager m_texture_manager;
+    TextureManager& m_texture_manager;
 };
 
 }// namespace th

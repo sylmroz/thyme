@@ -21,47 +21,6 @@ import th.render_system.renderer;
 
 import th.gui;
 
-class TemporaryRenderTarget: public th::RenderTarget {
-public:
-    TemporaryRenderTarget(const th::VulkanSwapchain2& swapchain,
-                          const vma::raii::Allocator& allocator,
-                          const vk::raii::Device& logical_device)
-        : m_image_memory_image_view2(
-                  th::VulkanImageMemoryCreator(
-                          swapchain.getFormat(),
-                          vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst
-                                  | vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eStorage,
-                          vk::MemoryPropertyFlagBits::eDeviceLocal,
-                          vk::ImageAspectFlagBits::eColor,
-                          vk::SampleCountFlagBits::e1,
-                          1)
-                          .createUnique(
-                                  allocator,
-                                  logical_device,
-                                  vk::Extent3D(swapchain.getResolution().width, swapchain.getResolution().height, 1))),
-          m_state(TemporaryRenderTarget::getImage(), vk::ImageAspectFlagBits::eColor, 1, th::ImageTransition{}),
-          m_extend(swapchain.getResolution()) {}
-
-    [[nodiscard]] auto getImage() const noexcept -> vk::Image override {
-        return m_image_memory_image_view2->image;
-    };
-    [[nodiscard]] auto getImageView() const noexcept -> vk::ImageView override {
-        return m_image_memory_image_view2->image_view;
-    }
-    [[nodiscard]] auto getImageMemoryBarrier(const th::ImageTransition& transition) noexcept
-            -> vk::ImageMemoryBarrier2 override {
-        return m_state.getImageMemoryBarrier(transition);
-    }
-    [[nodiscard]] auto getResolution() const noexcept -> vk::Extent2D override {
-        return m_extend;
-    }
-
-private:
-    std::unique_ptr<th::ImageMemoryImageView2> m_image_memory_image_view2;
-    th::ImageLayoutTransitionState m_state;
-    vk::Extent2D m_extend;
-};
-
 class ThymeApp: public th::WindowedApplication {
 public:
     ThymeApp(const th::WindowedApplicationInitInfo& windowed_application_init_info, th::Logger& logger)
@@ -77,15 +36,25 @@ public:
                                                    .znear = 0.1f,
                                                    .zfar = 100.0f,
                                                    .aspect_ratio = 1280.0f / 720.0f }),
-          m_camera_controller(std::ref(m_camera), m_window_events_handlers),
-          m_temporary_render_target(m_swapchain, m_allocator, m_logical_device) {};
+          m_camera_controller(std::ref(m_camera), m_window_events_handlers) {}
 
     void update(const float dt, th::RenderGraph& render_graph) override {
         m_camera_controller.update(dt);
         m_camera.setResolution(m_window.getFrameBufferSize());
         m_uniform_buffer.update(m_camera.getViewProjectionMatrix());
 
-        const auto resource = render_graph.addTextureResource("new_resource", m_temporary_render_target);
+        const auto [width, height] = m_swapchain.getResolution();
+        constexpr auto usage = vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst
+                               | vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eStorage;
+        const auto resource = render_graph.addTextureResource(
+                "new_resource",
+                th::TextureCreateInfo{ .extent = vk::Extent3D{ .width = width, .height = height, .depth = 1u },
+                                       .format = m_swapchain.getFormat(),
+                                       .usage = usage,
+                                       .aspect_flags = vk::ImageAspectFlagBits::eColor,
+                                       .msaa = vk::SampleCountFlagBits::e1,
+                                       .tiling = vk::ImageTiling::eOptimal,
+                                       .mip_levels = 1u });
         m_my_pass.setup(render_graph, resource);
 
         const auto swapchain_resource = render_graph.addTextureResource("swapchain", m_swapchain);
@@ -98,7 +67,6 @@ private:
     th::MyPass m_my_pass;
     th::FpsCamera m_camera;
     th::CameraController m_camera_controller;
-    TemporaryRenderTarget m_temporary_render_target;
 };
 
 auto main() -> int {

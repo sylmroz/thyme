@@ -16,29 +16,7 @@ export struct TextureData {
     vk::Image image;
     vk::ImageView image_view;
     //
-    vk::Extent3D extent;
-    vk::Format format;
-    vk::ImageUsageFlags usage;
-    vk::ImageCreateFlags flags;
-    vk::ImageUsageFlags image_usage_flags;
-    vk::MemoryPropertyFlags memory_property_flags;
-    vk::ImageAspectFlags aspect_flags;
-    vk::SampleCountFlagBits msaa;
-    vk::ImageTiling tiling;
-    std::uint32_t mip_levels;
-};
-
-export struct TextureCreateInfo {
-    vk::Extent3D extent;
-    vk::Format format;
-    vk::ImageUsageFlags usage;
-    vk::ImageCreateFlags flags;
-    vk::ImageUsageFlags image_usage_flags;
-    vk::MemoryPropertyFlags memory_property_flags;
-    vk::ImageAspectFlags aspect_flags;
-    vk::SampleCountFlagBits msaa;
-    vk::ImageTiling tiling;
-    std::uint32_t mip_levels;
+    TextureCreateInfo texture_data;
 };
 
 struct TextureDataInternal {
@@ -49,10 +27,15 @@ struct TextureDataInternal {
 
 export class TextureManager {
 public:
-    [[nodiscard]] auto createTexture(const std::string& name, const TextureCreateInfo& texture_create_info) -> TextureHandle;
-    [[nodiscard]] auto getTexture(TextureHandle handle) const -> TextureData;
+    using TextureCreator = std::function<ImageMemoryImageView2(TextureCreateInfo)>;
+    explicit TextureManager(TextureCreator texture_creator);
+
+    [[nodiscard]] auto createTexture(const std::string& name, const TextureCreateInfo& texture_create_info)
+            -> TextureData;
+
 private:
-    std::vector<ImageMemoryImageView2> m_textures;
+    TextureCreator m_texture_creator;
+    std::vector<TextureDataInternal> m_textures;
 };
 
-}
+}// namespace th

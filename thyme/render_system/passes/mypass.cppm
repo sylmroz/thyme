@@ -145,7 +145,7 @@ public:
                                                                  .size = sizeof(push_constant),
                                                                  .pValues = &push_constant });
             command_buffer.bindIndexBuffer(mesh.index_buffer, 0, vk::IndexType::eUint32);
-            command_buffer.drawIndexed(mesh.indices_size, 1, 0, 0, 0);
+            command_buffer.drawIndexed(static_cast<std::uint32_t>(mesh.indices_size), 1, 0, 0, 0);
         }
         command_buffer.draw(3, 1, 0, 0);
     }
@@ -174,7 +174,7 @@ public:
                 };
                 const auto rendering_info = vk::RenderingInfo{
                     .renderArea = vk::Rect2D{ .offset = vk::Offset2D{ .x = 0, .y = 0 },
-                                              .extent = vk::Extent2D(texture.extent.width, texture.extent.height) },
+                                              .extent = vk::Extent2D(texture.texture_data.extent.width, texture.texture_data.extent.height) },
                     .layerCount = 1,
                     .viewMask = 0,
                     .colorAttachmentCount = 1,

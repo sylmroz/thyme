@@ -29,6 +29,27 @@ export struct ImageMemoryImageView2 {
     vk::raii::ImageView image_view;
 };
 
+export struct TextureCreateInfo {
+    vk::Extent3D extent;
+    vk::Format format;
+    vk::ImageUsageFlags usage;
+    vk::ImageAspectFlags aspect_flags;
+    vk::SampleCountFlagBits msaa;
+    vk::ImageTiling tiling;
+    std::uint32_t mip_levels;
+
+    constexpr auto operator==(const TextureCreateInfo& other) const -> bool {
+        return other.extent == extent;
+    }
+
+    constexpr auto operator!=(const TextureCreateInfo& other) const -> bool {
+        return !operator==(other);
+    }
+};
+
+export auto createTexture(const vma::raii::Allocator& allocator, const vk::raii::Device& device,
+                          const TextureCreateInfo& texture_create_info) -> ImageMemoryImageView2;
+
 export class VulkanImageMemoryCreator {
 public:
     VulkanImageMemoryCreator(vk::Format format, vk::ImageUsageFlags image_usage_flags,

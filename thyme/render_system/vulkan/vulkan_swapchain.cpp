@@ -129,7 +129,7 @@ auto VulkanSwapchain2::prepareFrame(const vk::raii::PhysicalDevice& physical_dev
                 (m_image_available_semaphore_index + 1) % m_image_available_semaphores.size();
 
         [[maybe_unused]] const auto result = m_swapchain.acquireNextImage(
-                std::numeric_limits<uint64_t>::max(), *m_image_available_semaphores[current_semaphore_index]);
+                std::numeric_limits<std::uint64_t>::max(), *m_image_available_semaphores[current_semaphore_index]);
         m_current_image_index = result.value;
         return SwapChainFrameSemaphores{
             .image_available_semaphore = m_image_available_semaphores[current_semaphore_index],

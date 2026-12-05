@@ -18,7 +18,7 @@ namespace th {
 
 export class GpuStaticMesh {
 public:
-    static [[nodiscard]] auto create(const vma::raii::Allocator& allocator, vk::Device device,
+    static auto create(const vma::raii::Allocator& allocator, vk::Device device,
                                      vk::CommandPool command_pool, vk::Queue graphic_queue,
                                      std::span<const std::uint32_t> indices, std::span<const Vertex> vertices)
             -> GpuStaticMesh;
