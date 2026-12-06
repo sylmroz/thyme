@@ -76,16 +76,5 @@ auto main() -> int {
                     .window_config = th::WindowConfig{ .width = 1280, .height = 720, .name = "Thyme app" } },
             thyme_api_logger);
     app.run();
-    /*ExampleApp app(thyme_api_logger);
-    auto camera = th::FpsCamera(th::FpsCameraArguments{
-            .perspective_camera_arguments =
-                    th::PerspectiveCameraArguments{
-                            .fov = 45.0f, .znear = 0.1f, .zfar = 100.0f, .resolution = { 1280, 720 } },
-            .position = { 2.0f, 2.0f, 2.0f },
-            .direction = glm::normalize(glm::vec3{ -1.0f, -1.0f, -1.0f }),
-            .up = { 0.0f, 0.0f, 1.0f },
-            .yaw_pitch_roll = th::YawPitchRoll{ .yaw = 135.0f, .pitch = -45.0f, .roll = 0.0f } });
-    auto camera_settings = CameraSettings(camera);
-    app.run(camera_settings, camera);*/
     return 0;
 }

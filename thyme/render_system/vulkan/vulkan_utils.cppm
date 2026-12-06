@@ -311,8 +311,9 @@ void setCommandBufferFrameSize(vk::CommandBuffer command_buffer, vk::Extent2D fr
 
 auto selectQueueFamilyIndex(const vk::PhysicalDevice device, const vk::QueueFlags flag_bits,
                             const std::optional<vk::SurfaceKHR> surface) -> std::uint32_t {
-    const auto queue_family_properties = device.getQueueFamilyProperties();
-    for (std::uint32_t index{ 0 }; const auto properties : queue_family_properties) {
+    for (const auto queue_family_properties = device.getQueueFamilyProperties();
+         const auto [properties, index] :
+         std::views::zip(queue_family_properties, std::views::iota(0u, queue_family_properties.size()))) {
         if (properties.queueCount <= 0) {
             continue;
         }
@@ -322,7 +323,6 @@ auto selectQueueFamilyIndex(const vk::PhysicalDevice device, const vk::QueueFlag
         if (properties.queueFlags & flag_bits) {
             return index;
         }
-        ++index;
     }
     throw std::runtime_error{ "No suitable queue family found!" };
 }
@@ -554,7 +554,7 @@ public:
     [[nodiscard]] virtual auto getResolution() const noexcept -> vk::Extent2D = 0;
 };
 
-}
+}// namespace th
 
 export template <>
 struct std::formatter<vk::Extent3D> {

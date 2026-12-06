@@ -27,8 +27,33 @@ struct RenderGraphImageResource {
     RenderGraphResourceTransition transition;
 };
 
+struct ResolveImageAttachment {
+    RenderGraphResource image;
+    vk::ResolveModeFlagBits resolve_mode{ vk::ResolveModeFlagBits::eAverage };
+};
+
+struct RenderingAttachment {
+    RenderGraphResource image;
+    std::optional<ResolveImageAttachment> resolve_image;
+    vk::AttachmentLoadOp load_op{ vk::AttachmentLoadOp::eClear };
+    vk::AttachmentStoreOp store_op{ vk::AttachmentStoreOp::eStore };
+    vk::ClearValue clear_value{ vk::ClearValue(vk::ClearColorValue(1.0f, 0.0f, 1.0f, 1.0f)) };
+};
+
+class RenderGraph;
+
+struct RenderGraphRenderingAttachment {
+    std::vector<RenderingAttachment> color;
+    std::optional<RenderingAttachment> depth;
+    std::string name;
+};
+
 class RenderGraphBuilder {
+    friend RenderGraph;
+
 public:
+    explicit RenderGraphBuilder(RenderGraph& render_graph);
+
     void read(const RenderGraphResource resource, const ImageTransition& transition) {
         m_textures.emplace_back(
                 resource, RenderGraphResourceTransition{ .transition = transition, .access_type = AccessType::Read });
@@ -40,12 +65,15 @@ public:
         return resource;
     }
 
-    [[nodiscard]] auto getTextures() const -> std::span<const RenderGraphImageResource> {
-        return m_textures;
-    }
+    [[nodiscard]] auto createTexture(std::string_view texture_name, TextureCreateInfo texture_create_info) const
+            -> RenderGraphResource;
+
+    auto declareRenderPass(std::string_view target_name, const RenderingAttachment& rendering_attachment) -> void;
 
 private:
+    RenderGraph& m_render_graph;
     std::vector<RenderGraphImageResource> m_textures;
+    std::optional<RenderGraphRenderingAttachment> m_rendering_attachment;
 };
 
 struct RenderGraphTransientTarget {
@@ -112,7 +140,8 @@ public:
 
     void compile();
 
-    void execute(vk::CommandBuffer command_buffer, std::uint32_t frame_index, std::span<const GpuStaticMesh> meshes);
+    void execute(vk::CommandBuffer command_buffer, std::uint32_t frame_index, std::span<const GpuStaticMesh> meshes,
+                 vk::Extent2D viewport_size);
 
 private:
     [[nodiscard]] auto getResourceIfExist(std::string_view texture_name)
@@ -131,8 +160,6 @@ private:
     std::vector<RenderGraphBuilder> m_setup_passes;
 
     std::vector<ExecutePass> m_execute_passes;
-
-    std::unordered_map<std::string, RenderTarget*> m_textures;
 
     std::vector<RenderGraphTarget> m_resources;
     std::vector<RenderGraphResourceTransition> m_resources_transition;

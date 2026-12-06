@@ -21,7 +21,7 @@ void Renderer::draw(const vk::raii::Device& device, RenderGraph& render_graph, c
     render_graph.compile();
     const auto command_buffer = m_command_buffers_pool.get().getBuffer(device);
     setCommandBufferFrameSize(command_buffer, resolution);
-    render_graph.execute(command_buffer, getCurrentFrameIndex(), m_meshes);
+    render_graph.execute(command_buffer, getCurrentFrameIndex(), m_meshes, resolution);
 }
 
 void Renderer::endFrame(const vk::Semaphore frame_render_semaphore) {

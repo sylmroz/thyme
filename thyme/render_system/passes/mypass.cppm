@@ -159,34 +159,14 @@ public:
                                   .access_flag_bits = vk::AccessFlagBits2::eColorAttachmentWrite,
                           });
 
-            return [=](const RenderGraphContext& context, const vk::CommandBuffer command_buffer) -> void {
-                const auto texture = context.getTexture(resource);
-                constexpr auto clear_color_values = vk::ClearValue(vk::ClearColorValue(1.0f, 0.0f, 1.0f, 1.0f));
-                const auto color_attachment = vk::RenderingAttachmentInfo{
-                    .imageView = texture.image_view,
-                    .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-                    .resolveMode = vk::ResolveModeFlagBits::eNone,
-                    /*.resolveImageView = m_resolve_color_image_memory.getImageView(),
-                    .resolveImageLayout = vk::ImageLayout::eColorAttachmentOptimal,*/
-                    .loadOp = vk::AttachmentLoadOp::eClear,
-                    .storeOp = vk::AttachmentStoreOp::eStore,
-                    .clearValue = clear_color_values,
-                };
-                const auto rendering_info = vk::RenderingInfo{
-                    .renderArea = vk::Rect2D{ .offset = vk::Offset2D{ .x = 0, .y = 0 },
-                                              .extent = vk::Extent2D(texture.texture_data.extent.width, texture.texture_data.extent.height) },
-                    .layerCount = 1,
-                    .viewMask = 0,
-                    .colorAttachmentCount = 1,
-                    .pColorAttachments = &color_attachment,
-                };
-                command_buffer.beginRendering(rendering_info);
+            builder.declareRenderPass("triangle_output", RenderingAttachment{
+                .image = resource
+            });
 
+            return [=](const RenderGraphContext& context, const vk::CommandBuffer command_buffer) -> void {
                 draw(PassDrawContext{ .command_buffer = command_buffer,
                                       .frame_index = context.frame_index,
                                       .meshes = context.meshes });
-
-                command_buffer.endRendering();
             };
         });
     }

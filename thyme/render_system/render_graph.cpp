@@ -6,6 +6,18 @@ import std;
 
 import th.core.utils;
 
+th::RenderGraphBuilder::RenderGraphBuilder(RenderGraph& render_graph) : m_render_graph(render_graph) {}
+
+auto th::RenderGraphBuilder::createTexture(std::string_view texture_name, TextureCreateInfo texture_create_info) const
+        -> RenderGraphResource {
+    return m_render_graph.addTextureResource(std::move(texture_name), std::move(texture_create_info));
+}
+
+auto th::RenderGraphBuilder::declareRenderPass(const std::string_view target_name,
+                                               const RenderingAttachment& rendering_attachment) -> void {
+    m_rendering_attachment = RenderGraphRenderingAttachment{ .color = {rendering_attachment},
+                                                             .name = std::string(target_name) };
+}
 
 th::RenderGraph::RenderGraph(TextureManager& texture_manager) : m_texture_manager(texture_manager) {}
 
@@ -48,7 +60,7 @@ void th::RenderGraph::compile() {
         auto& transitions = m_execute_passes[index].transitions;
 
 
-        for (auto& [handle, transition] : render_graph_builder.getTextures()) {
+        for (auto& [handle, transition] : render_graph_builder.m_textures) {
             auto& last_transition_state = m_resources_transition[handle.id];
             // That's a good question. If both access are read, there is no need in transition, right?
             /*const auto schedule_transition =
@@ -70,7 +82,7 @@ void th::RenderGraph::compile() {
 void th::RenderGraph::execute(const vk::CommandBuffer command_buffer,
                               const std::uint32_t frame_index,
                               const std::span<const GpuStaticMesh>
-                                      meshes) {
+                                      meshes, vk::Extent2D viewport_size) {
     const RenderGraphContext render_graph_context{
         .frame_index = frame_index,
         .getTexture =
@@ -96,6 +108,7 @@ void th::RenderGraph::execute(const vk::CommandBuffer command_buffer,
                 },
         .meshes = meshes,
     };
+
     for (const auto index : m_sorted_passes) {
         auto& [exec, transitions] = m_execute_passes[index];
         DependencyTracker dependency_tracker;
@@ -106,7 +119,54 @@ void th::RenderGraph::execute(const vk::CommandBuffer command_buffer,
             dependency_tracker.addImageBarrier(state.getImageMemoryBarrier(to));
         }
         dependency_tracker.flush(command_buffer);
-        exec(render_graph_context, command_buffer);
+
+        if (const auto& rendering_attachment = m_setup_passes[index].m_rendering_attachment;
+            rendering_attachment.has_value()) {
+            const auto color_attachments =
+                    rendering_attachment.value().color
+                    | std::views::transform([&](const RenderingAttachment& attachment) {
+                          const auto texture = render_graph_context.getTexture(attachment.image);
+                          if (attachment.resolve_image.has_value()) {
+                              const auto resolve_image_view =
+                                      render_graph_context.getTexture(attachment.resolve_image.value().image)
+                                              .image_view;
+                              return vk::RenderingAttachmentInfo{
+                                  .imageView = texture.image_view,
+                                  .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+                                  .resolveMode = attachment.resolve_image.value().resolve_mode,
+                                  .resolveImageView = resolve_image_view,
+                                  .resolveImageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+                                  .loadOp = attachment.load_op,
+                                  .storeOp = attachment.store_op,
+                                  .clearValue = attachment.clear_value,
+                              };
+                          }
+
+                          return vk::RenderingAttachmentInfo{
+                              .imageView = texture.image_view,
+                              .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+                              .resolveMode = vk::ResolveModeFlagBits::eNone,
+                              .loadOp = attachment.load_op,
+                              .storeOp = attachment.store_op,
+                              .clearValue = attachment.clear_value,
+                          };
+                      })
+                    | std::ranges::to<std::vector<vk::RenderingAttachmentInfo>>();
+
+            const auto rendering_info = vk::RenderingInfo{
+                .renderArea = vk::Rect2D{ .offset = vk::Offset2D{ .x = 0, .y = 0 },
+                                          .extent = viewport_size },
+                .layerCount = 1,
+                .viewMask = 0,
+                .colorAttachmentCount = static_cast<std::uint32_t>(color_attachments.size()),
+                .pColorAttachments = color_attachments.data(),
+            };
+            command_buffer.beginRendering(rendering_info);
+            exec(render_graph_context, command_buffer);
+            command_buffer.endRendering();
+        } else {
+            exec(render_graph_context, command_buffer);
+        }
     }
 }
 
@@ -131,7 +191,7 @@ auto th::RenderGraph::getResourceIfExist(std::string_view texture_name)
 
 void th::RenderGraph::setupPasses() {
     for ([[maybe_unused]] auto& [setup, pass_name] : m_passes) {
-        auto& render_graph_builder = m_setup_passes.emplace_back();
+        auto& render_graph_builder = m_setup_passes.emplace_back(*this);
         m_execute_passes.emplace_back(setup(render_graph_builder), std::vector<ImageGraphTransition>{});
     }
 }
@@ -139,9 +199,10 @@ void th::RenderGraph::setupPasses() {
 auto th::RenderGraph::buildAdjacencyList() const -> std::vector<std::vector<int>> {
     std::vector<std::vector<int>> adjacency_list;
     adjacency_list.reserve(m_passes.size());
+
     for (int node_id{ 0 }; auto& node : m_setup_passes) {
         auto& adjacency_node_dependencies = adjacency_list.emplace_back();
-        auto written_resources = node.getTextures() | std::views::filter([](const auto& resource) {
+        auto written_resources = node.m_textures | std::views::filter([](const auto& resource) {
                                      return resource.transition.access_type == AccessType::Write;
                                  });
         for (int other_node_id{ 0 }; auto& other_node : m_setup_passes) {
@@ -149,7 +210,7 @@ auto th::RenderGraph::buildAdjacencyList() const -> std::vector<std::vector<int>
                 ++other_node_id;
                 continue;
             }
-            for (const auto& [resource, transition] : other_node.getTextures() | std::views::filter([](const auto& r) {
+            for (const auto& [resource, transition] : other_node.m_textures | std::views::filter([](const auto& r) {
                                                           return r.transition.access_type == AccessType::Read;
                                                       })) {
                 const auto read_id = resource.id;
@@ -207,7 +268,7 @@ auto th::RenderGraph::recordResourcesTouches() const -> std::vector<std::vector<
                 touchList[rid].emplace_back(pass_index, access_type);
             };
     for (std::uint32_t pass_id{ 0 }; const auto& builder : m_setup_passes) {
-        for (const auto& [resource, transition] : builder.getTextures()) {
+        for (const auto& [resource, transition] : builder.m_textures) {
             touch(pass_id, resource.id, transition.access_type);
         }
         ++pass_id;
