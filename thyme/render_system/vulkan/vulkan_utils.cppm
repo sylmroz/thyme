@@ -544,16 +544,6 @@ private:
     std::vector<vk::ImageMemoryBarrier2> m_image_memory_barriers;
 };
 
-class RenderTarget {
-public:
-    virtual ~RenderTarget() = default;
-    [[nodiscard]] virtual auto getImage() const noexcept -> vk::Image = 0;
-    [[nodiscard]] virtual auto getImageView() const noexcept -> vk::ImageView = 0;
-    [[nodiscard]] virtual auto getImageMemoryBarrier(const ImageTransition& transition) noexcept
-            -> vk::ImageMemoryBarrier2 = 0;
-    [[nodiscard]] virtual auto getResolution() const noexcept -> vk::Extent2D = 0;
-};
-
 }// namespace th
 
 export template <>

@@ -36,7 +36,8 @@ public:
         return getSwapchainFrameInternal(index);
     }
 
-    [[nodiscard]] auto getImageMemoryBarrier(std::uint32_t i, const ImageTransition& transition) -> vk::ImageMemoryBarrier2;
+    [[nodiscard]] auto getImageMemoryBarrier(std::uint32_t i, const ImageTransition& transition)
+            -> vk::ImageMemoryBarrier2;
 
     void transitImageLayout(std::uint32_t i, vk::CommandBuffer command_buffer, const ImageTransition& transition);
 
@@ -66,7 +67,7 @@ export struct SwapChainFrameSemaphores {
     vk::Semaphore image_rendering_semaphore;
 };
 
-export class VulkanSwapchain2: public RenderTarget {
+export class VulkanSwapchain2 {
 public:
     VulkanSwapchain2(const vk::raii::PhysicalDevice& physical_device, const vk::raii::Device& device,
                      std::uint32_t queue_family_index, vk::SurfaceKHR surface,
@@ -85,11 +86,10 @@ public:
         return m_swapchain_format;
     }
 
-    [[nodiscard]] auto getImage() const noexcept -> vk::Image override;
-    [[nodiscard]] auto getImageView() const noexcept -> vk::ImageView override;
-    [[nodiscard]] auto getResolution() const noexcept -> vk::Extent2D override;
-    [[nodiscard]] auto getImageMemoryBarrier(const ImageTransition& transition) noexcept
-            -> vk::ImageMemoryBarrier2 override;
+    [[nodiscard]] auto getImage() const noexcept -> vk::Image;
+    [[nodiscard]] auto getImageView() const noexcept -> vk::ImageView;
+    [[nodiscard]] auto getResolution() const noexcept -> vk::Extent2D;
+    [[nodiscard]] auto getImageMemoryBarrier(const ImageTransition& transition) noexcept -> vk::ImageMemoryBarrier2;
 
 private:
     void createSwapchain(const vk::raii::PhysicalDevice& physical_device, const vk::raii::Device& device);

@@ -81,12 +81,71 @@ struct RenderGraphTransientTarget {
     std::string name;
 };
 
+template <typename T>
+concept PersistentTargetImpl = requires(T pt, const ImageTransition& image_transition) {
+    { pt.getImage() } noexcept -> std::same_as<vk::Image>;
+    { pt.getImageView() } noexcept -> std::same_as<vk::ImageView>;
+    { pt.getImageMemoryBarrier(image_transition) } noexcept -> std::same_as<vk::ImageMemoryBarrier2>;
+    { pt.getResolution() } noexcept -> std::same_as<vk::Extent2D>;
+};
+
+class PersistentTarget {
+    struct Ptr {
+        virtual ~Ptr() = default;
+        [[nodiscard]] virtual auto getImage() const noexcept -> vk::Image = 0;
+        [[nodiscard]] virtual auto getImageView() const noexcept -> vk::ImageView = 0;
+        [[nodiscard]] virtual auto getImageMemoryBarrier(const ImageTransition& transition) const noexcept
+                -> vk::ImageMemoryBarrier2 = 0;
+        [[nodiscard]] virtual auto getResolution() const noexcept -> vk::Extent2D = 0;
+    };
+
+    template <PersistentTargetImpl T>
+    struct Impl: Ptr {
+        explicit Impl(T& t) : m_t(t) {}
+        [[nodiscard]] auto getImage() const noexcept -> vk::Image override {
+            return m_t.get().getImage();
+        };
+        [[nodiscard]] auto getImageView() const noexcept -> vk::ImageView override {
+            return m_t.get().getImageView();
+        }
+        [[nodiscard]] auto getImageMemoryBarrier(const ImageTransition& transition) const noexcept
+                -> vk::ImageMemoryBarrier2 override {
+            return m_t.get().getImageMemoryBarrier(transition);
+        }
+        [[nodiscard]] auto getResolution() const noexcept -> vk::Extent2D override {
+            return m_t.get().getResolution();
+        }
+
+
+    private:
+        std::reference_wrapper<T> m_t;
+    };
+
+public:
+    explicit PersistentTarget(PersistentTargetImpl auto& t) : m_t(std::make_unique<Impl<std::remove_reference_t<decltype(t)>>>(t)) {}
+    [[nodiscard]] auto getImage() const noexcept -> vk::Image {
+        return m_t->getImage();
+    };
+    [[nodiscard]] auto getImageView() const noexcept -> vk::ImageView {
+        return m_t->getImageView();
+    }
+    [[nodiscard]] auto getImageMemoryBarrier(const ImageTransition& transition) const noexcept -> vk::ImageMemoryBarrier2 {
+        return m_t->getImageMemoryBarrier(transition);
+    }
+    [[nodiscard]] auto getResolution() const noexcept -> vk::Extent2D {
+        return m_t->getResolution();
+    }
+
+private:
+    std::unique_ptr<Ptr> m_t;
+};
+
 struct RenderGraphPersistentTarget {
-    RenderTarget& target;
+    PersistentTarget target;
     std::string name;
 };
 
-using RenderGraphTarget = std::variant<RenderGraphPersistentTarget, RenderGraphTransientTarget>;
+using RenderGraphTexture = std::variant<RenderGraphPersistentTarget, RenderGraphTransientTarget>;
 
 struct RenderGraphContext {
     std::uint32_t frame_index;
@@ -133,7 +192,17 @@ public:
         m_passes.emplace_back(std::move(setup), std::move(pass_name));
     }
 
-    [[nodiscard]] auto addTextureResource(std::string_view texture_name, RenderTarget& resource) -> RenderGraphResource;
+    [[nodiscard]] auto addTextureResource(const std::string_view texture_name, PersistentTargetImpl auto& resource)
+        -> RenderGraphResource {
+        return getResourceIfExist(texture_name)
+                .or_else([&](auto) -> std::expected<RenderGraphResource, std::monostate> {
+                    m_resources.emplace_back(
+                            RenderGraphPersistentTarget{ .target = PersistentTarget(resource), .name = std::string(texture_name) });
+                    m_resources_transition.emplace_back();
+                    return RenderGraphResource{ .id = static_cast<std::uint32_t>(m_resources.size() - 1) };
+                })
+                .value();
+    }
 
     [[nodiscard]] auto addTextureResource(std::string_view texture_name, TextureCreateInfo texture_create_info)
             -> RenderGraphResource;
@@ -146,6 +215,7 @@ public:
 private:
     [[nodiscard]] auto getResourceIfExist(std::string_view texture_name)
             -> std::expected<RenderGraphResource, std::monostate>;
+
     void setupPasses();
 
     [[nodiscard]] auto buildAdjacencyList() const -> std::vector<std::vector<int>>;
@@ -161,7 +231,7 @@ private:
 
     std::vector<ExecutePass> m_execute_passes;
 
-    std::vector<RenderGraphTarget> m_resources;
+    std::vector<RenderGraphTexture> m_resources;
     std::vector<RenderGraphResourceTransition> m_resources_transition;
 
     std::vector<std::uint32_t> m_sorted_passes;

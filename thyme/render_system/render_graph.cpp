@@ -6,6 +6,8 @@ import std;
 
 import th.core.utils;
 
+import th.render_system.vulkan;
+
 th::RenderGraphBuilder::RenderGraphBuilder(RenderGraph& render_graph) : m_render_graph(render_graph) {}
 
 auto th::RenderGraphBuilder::createTexture(std::string_view texture_name, TextureCreateInfo texture_create_info) const
@@ -20,18 +22,6 @@ auto th::RenderGraphBuilder::declareRenderPass(const std::string_view target_nam
 }
 
 th::RenderGraph::RenderGraph(TextureManager& texture_manager) : m_texture_manager(texture_manager) {}
-
-auto th::RenderGraph::addTextureResource(const std::string_view texture_name, RenderTarget& resource)
-        -> RenderGraphResource {
-    return getResourceIfExist(texture_name)
-            .or_else([&](auto) -> std::expected<RenderGraphResource, std::monostate> {
-                m_resources.emplace_back(
-                        RenderGraphPersistentTarget{ .target = resource, .name = std::string(texture_name) });
-                m_resources_transition.emplace_back();
-                return RenderGraphResource{ .id = static_cast<std::uint32_t>(m_resources.size() - 1) };
-            })
-            .value();
-}
 
 auto th::RenderGraph::addTextureResource(const std::string_view texture_name, TextureCreateInfo texture_create_info)
         -> RenderGraphResource {
@@ -87,7 +77,7 @@ void th::RenderGraph::execute(const vk::CommandBuffer command_buffer,
         .frame_index = frame_index,
         .getTexture =
                 [this](const RenderGraphResource resource) {
-                    const auto texture = m_resources[resource.id];
+                    const auto& texture = m_resources[resource.id];
                     return std::visit(
                             Overload{ [this](const RenderGraphPersistentTarget& persistent_target) {
                                          const auto [width, height] = persistent_target.target.getResolution();

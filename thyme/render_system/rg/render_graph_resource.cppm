@@ -1,0 +1,81 @@
+export module th.render_system.render_graph:resource;
+
+import std.compat;
+
+import vulkan;
+
+import th.render_system.vulkan;
+
+namespace th {
+
+export template <typename Resource>
+struct RenderGraphId {
+    std::uint32_t id;
+};
+
+export template <typename T>
+concept PersistentTexture = requires(T pt, const ImageTransition& image_transition) {
+    { pt.getImage() } noexcept -> std::same_as<vk::Image>;
+    { pt.getImageView() } noexcept -> std::same_as<vk::ImageView>;
+    { pt.getImageMemoryBarrier(image_transition) } noexcept -> std::same_as<vk::ImageMemoryBarrier2>;
+    { pt.getResolution() } noexcept -> std::same_as<vk::Extent2D>;
+};
+
+class PersistentTextureWrapper {
+    struct Ptr {
+        virtual ~Ptr() = default;
+        [[nodiscard]] virtual auto getImage() const noexcept -> vk::Image = 0;
+        [[nodiscard]] virtual auto getImageView() const noexcept -> vk::ImageView = 0;
+        [[nodiscard]] virtual auto getImageMemoryBarrier(const ImageTransition& transition) const noexcept
+                -> vk::ImageMemoryBarrier2 = 0;
+        [[nodiscard]] virtual auto getResolution() const noexcept -> vk::Extent2D = 0;
+    };
+
+    template <PersistentTexture T>
+    struct Impl: Ptr {
+        explicit Impl(T& t) : m_t(t) {}
+        [[nodiscard]] auto getImage() const noexcept -> vk::Image override {
+            return m_t.get().getImage();
+        };
+        [[nodiscard]] auto getImageView() const noexcept -> vk::ImageView override {
+            return m_t.get().getImageView();
+        }
+        [[nodiscard]] auto getImageMemoryBarrier(const ImageTransition& transition) const noexcept
+                -> vk::ImageMemoryBarrier2 override {
+            return m_t.get().getImageMemoryBarrier(transition);
+        }
+        [[nodiscard]] auto getResolution() const noexcept -> vk::Extent2D override {
+            return m_t.get().getResolution();
+        }
+
+
+    private:
+        std::reference_wrapper<T> m_t;
+    };
+
+public:
+    explicit PersistentTextureWrapper(PersistentTexture auto& t) : m_t(std::make_unique<Impl<std::remove_reference_t<decltype(t)>>>(t)) {}
+    [[nodiscard]] auto getImage() const noexcept -> vk::Image {
+        return m_t->getImage();
+    };
+    [[nodiscard]] auto getImageView() const noexcept -> vk::ImageView {
+        return m_t->getImageView();
+    }
+    [[nodiscard]] auto getImageMemoryBarrier(const ImageTransition& transition) const noexcept -> vk::ImageMemoryBarrier2 {
+        return m_t->getImageMemoryBarrier(transition);
+    }
+    [[nodiscard]] auto getResolution() const noexcept -> vk::Extent2D {
+        return m_t->getResolution();
+    }
+
+private:
+    std::unique_ptr<Ptr> m_t;
+};
+
+using RenderGraphTexture = std::variant<TextureCreateInfo, PersistentTextureWrapper>;
+
+export using RenderGraphTextureId = RenderGraphId<RenderGraphTexture>;
+
+
+
+}
