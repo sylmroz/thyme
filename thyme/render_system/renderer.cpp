@@ -4,14 +4,13 @@ module th.render_system.renderer;
 
 namespace th {
 
-Renderer::Renderer(const vk::raii::Device& device,
-                   const std::uint32_t graphic_queue_index, const std::uint32_t max_frames_in_flight, Logger& logger)
+Renderer::Renderer(const vk::raii::Device& device, const std::uint32_t graphic_queue_index,
+                   const std::uint32_t max_frames_in_flight, Logger& logger)
     : m_command_pool(device.createCommandPool(
               vk::CommandPoolCreateInfo{ .flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
                                          .queueFamilyIndex = graphic_queue_index })),
       m_queue(device.getQueue(graphic_queue_index, 0)),
-      m_command_buffers_pool(device, m_command_pool, m_queue, max_frames_in_flight, logger) {
-}
+      m_command_buffers_pool(device, m_command_pool, m_queue, max_frames_in_flight, logger) {}
 
 void Renderer::beginFrame(const vk::raii::Device& device, const vk::Semaphore frame_semaphore) {
     m_command_buffers_pool.waitFor(device, frame_semaphore);

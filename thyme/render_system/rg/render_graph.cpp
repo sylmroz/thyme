@@ -4,44 +4,56 @@ module th.render_system.render_graph;
 
 import std;
 
-import th.core.utils;
+import :resource;
 
+import th.core.utils;
 import th.render_system.vulkan;
 
-th::RenderGraphBuilder::RenderGraphBuilder(RenderGraph& render_graph) : m_render_graph(render_graph) {}
+namespace th {
 
-auto th::RenderGraphBuilder::createTexture(std::string_view texture_name, TextureCreateInfo texture_create_info) const
-        -> RenderGraphResource {
+RenderGraphBuilder::RenderGraphBuilder(RenderGraph& render_graph) : m_render_graph(render_graph) {}
+
+[[nodiscard]] auto RenderGraph::getOrCreateTexture(RenderGraphTexture texture) -> RenderGraphTextureId {
+    m_textures.emplace_back(std::move(texture));
+    m_last_texture_transition.emplace_back();
+    return RenderGraphTextureId{ .id = static_cast<std::uint32_t>(m_textures.size() - 1) };
+}
+
+[[nodiscard]] auto RenderGraph::addTextureResource(const std::string_view name, TextureCreateInfo texture)
+        -> RenderGraphTextureId {
+    return getOrCreateTexture(RenderGraphTransientTexture{ .texture = std::move(texture), .name = std::string(name) });
+}
+
+auto RenderGraphBuilder::createTexture(std::string_view texture_name, TextureCreateInfo texture_create_info) const
+        -> RenderGraphTextureId {
     return m_render_graph.addTextureResource(std::move(texture_name), std::move(texture_create_info));
 }
 
-auto th::RenderGraphBuilder::declareRenderPass(const std::string_view target_name,
-                                               const RenderingAttachment& rendering_attachment) -> void {
-    m_rendering_attachment = RenderGraphRenderingAttachment{ .color = {rendering_attachment},
+auto RenderGraphBuilder::declareRenderPass(const std::string_view target_name, RenderingAttachment color) -> void {
+    m_rendering_attachment =
+            RenderGraphRenderingAttachment{ .color = { std::move(color) }, .name = std::string(target_name) };
+}
+
+auto RenderGraphBuilder::declareRenderPass(std::string_view target_name, RenderingAttachment color,
+                                           RenderingAttachment depth) -> void {
+    m_rendering_attachment = RenderGraphRenderingAttachment{ .color = { std::move(color) },
+                                                             .depth = std::move(depth),
                                                              .name = std::string(target_name) };
 }
 
-th::RenderGraph::RenderGraph(TextureManager& texture_manager) : m_texture_manager(texture_manager) {}
-
-auto th::RenderGraph::addTextureResource(const std::string_view texture_name, TextureCreateInfo texture_create_info)
-        -> RenderGraphResource {
-    return getResourceIfExist(texture_name)
-            .or_else([&](auto) -> std::expected<RenderGraphResource, std::monostate> {
-                m_resources.emplace_back(RenderGraphTransientTarget{ .create_info = std::move(texture_create_info),
-                                                                     .name = std::string(texture_name) });
-                m_resources_transition.emplace_back();
-                return RenderGraphResource{ .id = static_cast<std::uint32_t>(m_resources.size() - 1) };
-            })
-            .value();
+auto RenderGraphBuilder::declareRenderPass(RenderGraphRenderingAttachment rendering_attachment) -> void {
+    m_rendering_attachment = std::move(rendering_attachment);
 }
 
-void th::RenderGraph::compile() {
+RenderGraph::RenderGraph(TextureManager& texture_manager) : m_texture_manager(texture_manager) {}
+
+void RenderGraph::compile() {
 
     // first lets make setup functions and build
     setupPasses();
     const auto adjacency_list = buildAdjacencyList();
-    const auto touches = recordResourcesTouches();
-    const auto resource_lifetime = computeResourceLifetime(touches);
+    // const auto touches = recordResourcesTouches();
+    // const auto resource_lifetime = computeResourceLifetime(touches);
 
     topologicalSort(adjacency_list);
     for (const auto index : m_sorted_passes) {
@@ -51,7 +63,7 @@ void th::RenderGraph::compile() {
 
 
         for (auto& [handle, transition] : render_graph_builder.m_textures) {
-            auto& last_transition_state = m_resources_transition[handle.id];
+            auto& last_transition_state = m_last_texture_transition[handle.id];
             // That's a good question. If both access are read, there is no need in transition, right?
             /*const auto schedule_transition =
                     last_transition_state.transition.layout != transition.transition.layout
@@ -69,30 +81,28 @@ void th::RenderGraph::compile() {
     }
 }
 
-void th::RenderGraph::execute(const vk::CommandBuffer command_buffer,
-                              const std::uint32_t frame_index,
-                              const std::span<const GpuStaticMesh>
-                                      meshes, vk::Extent2D viewport_size) {
+void RenderGraph::execute(const vk::CommandBuffer command_buffer, const std::uint32_t frame_index,
+                          const std::span<const GpuStaticMesh> meshes, vk::Extent2D viewport_size) {
     const RenderGraphContext render_graph_context{
         .frame_index = frame_index,
         .getTexture =
-                [this](const RenderGraphResource resource) {
-                    const auto& texture = m_resources[resource.id];
+                [this](const auto resource) {
+                    const auto& texture = m_textures[resource.id];
                     return std::visit(
-                            Overload{ [this](const RenderGraphPersistentTarget& persistent_target) {
-                                         const auto [width, height] = persistent_target.target.getResolution();
+                            Overload{ [this](const RenderGraphPersistentTexture& persistent_texture) {
+                                         const auto [width, height] = persistent_texture.texture.getResolution();
                                          return TextureData{
-                                             .image = persistent_target.target.getImage(),
-                                             .image_view = persistent_target.target.getImageView(),
+                                             .image = persistent_texture.texture.getImage(),
+                                             .image_view = persistent_texture.texture.getImageView(),
                                              .texture_data =
                                                      TextureCreateInfo{ .extent = vk::Extent3D(width, height, 1),
                                                                         .aspect_flags = vk::ImageAspectFlagBits::eColor,
                                                                         .mip_levels = 1u },
                                          };
                                      },
-                                      [this](const RenderGraphTransientTarget& transient_target) {
-                                          return m_texture_manager.createTexture(transient_target.name,
-                                                                                 transient_target.create_info);
+                                      [this](const RenderGraphTransientTexture& transient_texture) {
+                                          return m_texture_manager.createTexture(transient_texture.name,
+                                                                                 transient_texture.texture);
                                       } },
                             texture);
                 },
@@ -143,9 +153,9 @@ void th::RenderGraph::execute(const vk::CommandBuffer command_buffer,
                       })
                     | std::ranges::to<std::vector<vk::RenderingAttachmentInfo>>();
 
+            // const auto [left, bottom, width, height] = rendering_attachment.value().viewport;
             const auto rendering_info = vk::RenderingInfo{
-                .renderArea = vk::Rect2D{ .offset = vk::Offset2D{ .x = 0, .y = 0 },
-                                          .extent = viewport_size },
+                .renderArea = vk::Rect2D{ .offset = vk::Offset2D{ .x = 0, .y = 0 }, .extent = viewport_size },
                 .layerCount = 1,
                 .viewMask = 0,
                 .colorAttachmentCount = static_cast<std::uint32_t>(color_attachments.size()),
@@ -160,33 +170,14 @@ void th::RenderGraph::execute(const vk::CommandBuffer command_buffer,
     }
 }
 
-static constexpr auto extractName(auto& value) {
-    return std::visit(
-            [](auto&& texture) {
-                return texture.name;
-            },
-            value);
-}
-
-auto th::RenderGraph::getResourceIfExist(std::string_view texture_name)
-        -> std::expected<RenderGraphResource, std::monostate> {
-    const auto res = std::ranges::find_if(m_resources, [texture_name](auto&& value) {
-        return extractName(value) == texture_name;
-    });
-    if (res != m_resources.end()) {
-        return RenderGraphResource{ .id = static_cast<std::uint32_t>(std::distance(m_resources.begin(), res)) };
-    }
-    return std::unexpected(std::monostate{});
-}
-
-void th::RenderGraph::setupPasses() {
+void RenderGraph::setupPasses() {
     for ([[maybe_unused]] auto& [setup, pass_name] : m_passes) {
         auto& render_graph_builder = m_setup_passes.emplace_back(*this);
         m_execute_passes.emplace_back(setup(render_graph_builder), std::vector<ImageGraphTransition>{});
     }
 }
 
-auto th::RenderGraph::buildAdjacencyList() const -> std::vector<std::vector<int>> {
+auto RenderGraph::buildAdjacencyList() const -> std::vector<std::vector<int>> {
     std::vector<std::vector<int>> adjacency_list;
     adjacency_list.reserve(m_passes.size());
 
@@ -219,8 +210,8 @@ auto th::RenderGraph::buildAdjacencyList() const -> std::vector<std::vector<int>
     return adjacency_list;
 }
 
-void th::RenderGraph::topologicalSort(const std::vector<std::vector<int>>& adjacency_list) {
-    std::vector<int> indegree(adjacency_list.size(), 0);
+void RenderGraph::topologicalSort(const std::vector<std::vector<int>>& adjacency_list) {
+    std::vector indegree(adjacency_list.size(), 0);
     for (const auto adj : adjacency_list) {
         for (const auto next : adj) {
             ++indegree[next];
@@ -248,7 +239,7 @@ void th::RenderGraph::topologicalSort(const std::vector<std::vector<int>>& adjac
     }
 }
 
-auto th::RenderGraph::recordResourcesTouches() const -> std::vector<std::vector<TouchType>> {
+auto RenderGraph::recordResourcesTouches() const -> std::vector<std::vector<TouchType>> {
     std::vector<std::vector<TouchType>> touchList;
     const auto touch =
             [&touchList](const std::uint32_t pass_index, const std::uint32_t rid, const AccessType access_type) {
@@ -266,15 +257,14 @@ auto th::RenderGraph::recordResourcesTouches() const -> std::vector<std::vector<
     return touchList;
 }
 
-auto th::RenderGraph::computeResourceLifetime(const std::vector<std::vector<TouchType>>& touches_list) const
+auto RenderGraph::computeResourceLifetime(const std::vector<std::vector<TouchType>>& touches_list) const
         -> std::vector<ResourceLifetime> {
-    std::vector<ResourceLifetime> resource_lifetimes(m_resources.size());
-    for (std::uint32_t r{ 0 }; r < m_resources.size(); ++r) {
-        const auto& touches = touches_list[r];
+    std::vector<ResourceLifetime> resource_lifetimes(m_textures.size());
+    for (const auto& [touches, resource_lifetime] : std::views::zip(touches_list, resource_lifetimes)) {
         if (touches.empty()) {
             continue;
         }
-        resource_lifetimes[r] =
+        resource_lifetime =
                 ResourceLifetime{ .first = std::ranges::min(touches, {}, &TouchType::pass_index).pass_index,
                                   .last = std::ranges::max(touches, {}, &TouchType::pass_index).pass_index };
     }
@@ -307,3 +297,5 @@ auto th::RenderGraph::computeResourceLifetime(const std::vector<std::vector<Touc
 
     return needed;
 }*/
+
+}// namespace th

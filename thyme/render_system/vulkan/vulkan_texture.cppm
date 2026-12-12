@@ -38,13 +38,7 @@ export struct TextureCreateInfo {
     vk::ImageTiling tiling;
     std::uint32_t mip_levels;
 
-    constexpr auto operator==(const TextureCreateInfo& other) const -> bool {
-        return other.extent == extent;
-    }
-
-    constexpr auto operator!=(const TextureCreateInfo& other) const -> bool {
-        return !operator==(other);
-    }
+    auto operator<=>(const TextureCreateInfo&) const -> std::strong_ordering = default;
 };
 
 export auto createTexture(const vma::raii::Allocator& allocator, const vk::raii::Device& device,

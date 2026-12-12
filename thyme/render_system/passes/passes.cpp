@@ -4,8 +4,8 @@ module th.render_system.passes;
 
 namespace th {
 
-void copyTextureToTexturePass(std::string name, RenderGraph& render_graph, RenderGraphResource from,
-                              RenderGraphResource to) {
+void copyTextureToTexturePass(std::string name, RenderGraph& render_graph, RenderGraphTextureId from,
+                              RenderGraphTextureId to) {
     render_graph.addPass(std::move(name), [from, to](RenderGraphBuilder& builder) -> ExecuteFunction {
         builder.read(from,
                      ImageTransition{ .layout = vk::ImageLayout::eTransferSrcOptimal,

@@ -10,18 +10,22 @@ namespace th {
 
 export template <typename Resource>
 struct RenderGraphId {
-    std::uint32_t id;
+    std::uint32_t id{std::numeric_limits<std::uint32_t>::max()};
+
+    [[nodiscard]] auto isValid() const noexcept -> bool  {
+        return id == std::numeric_limits<std::uint32_t>::max();
+    }
 };
 
 export template <typename T>
-concept PersistentTexture = requires(T pt, const ImageTransition& image_transition) {
+concept PersistentTextureInterface = requires(T pt, const ImageTransition& image_transition) {
     { pt.getImage() } noexcept -> std::same_as<vk::Image>;
     { pt.getImageView() } noexcept -> std::same_as<vk::ImageView>;
     { pt.getImageMemoryBarrier(image_transition) } noexcept -> std::same_as<vk::ImageMemoryBarrier2>;
     { pt.getResolution() } noexcept -> std::same_as<vk::Extent2D>;
 };
 
-class PersistentTextureWrapper {
+class PersistentTexture {
     struct Ptr {
         virtual ~Ptr() = default;
         [[nodiscard]] virtual auto getImage() const noexcept -> vk::Image = 0;
@@ -31,7 +35,7 @@ class PersistentTextureWrapper {
         [[nodiscard]] virtual auto getResolution() const noexcept -> vk::Extent2D = 0;
     };
 
-    template <PersistentTexture T>
+    template <PersistentTextureInterface T>
     struct Impl: Ptr {
         explicit Impl(T& t) : m_t(t) {}
         [[nodiscard]] auto getImage() const noexcept -> vk::Image override {
@@ -54,7 +58,7 @@ class PersistentTextureWrapper {
     };
 
 public:
-    explicit PersistentTextureWrapper(PersistentTexture auto& t) : m_t(std::make_unique<Impl<std::remove_reference_t<decltype(t)>>>(t)) {}
+    explicit PersistentTexture(PersistentTextureInterface auto& t) : m_t(std::make_unique<Impl<std::remove_reference_t<decltype(t)>>>(t)) {}
     [[nodiscard]] auto getImage() const noexcept -> vk::Image {
         return m_t->getImage();
     };
@@ -72,7 +76,17 @@ private:
     std::unique_ptr<Ptr> m_t;
 };
 
-using RenderGraphTexture = std::variant<TextureCreateInfo, PersistentTextureWrapper>;
+export struct RenderGraphPersistentTexture {
+    PersistentTexture texture;
+    std::string name;
+};
+
+export struct RenderGraphTransientTexture {
+    TextureCreateInfo texture;
+    std::string name;
+};
+
+export using RenderGraphTexture = std::variant<RenderGraphTransientTexture, RenderGraphPersistentTexture>;
 
 export using RenderGraphTextureId = RenderGraphId<RenderGraphTexture>;
 

@@ -150,7 +150,7 @@ public:
         command_buffer.draw(3, 1, 0, 0);
     }
 
-    void setup(RenderGraph& render_graph, const RenderGraphResource resource) const {
+    void setup(RenderGraph& render_graph, const RenderGraphTextureId resource) const {
         render_graph.addPass("triangle2", [resource, this](RenderGraphBuilder& builder) -> ExecuteFunction {
             builder.write(resource,
                           ImageTransition{
