@@ -76,17 +76,13 @@ private:
     std::unique_ptr<Ptr> m_t;
 };
 
-export struct RenderGraphPersistentTexture {
-    PersistentTexture texture;
+export using RenderGraphTransientTexture = TextureCreateInfo;
+
+
+export struct RenderGraphTexture {
+    std::variant<RenderGraphTransientTexture, PersistentTexture> texture;
     std::string name;
 };
-
-export struct RenderGraphTransientTexture {
-    TextureCreateInfo texture;
-    std::string name;
-};
-
-export using RenderGraphTexture = std::variant<RenderGraphTransientTexture, RenderGraphPersistentTexture>;
 
 export using RenderGraphTextureId = RenderGraphId<RenderGraphTexture>;
 

@@ -15,7 +15,8 @@
     "vulkan-sdk-components",
     "vulkan-memory-allocator-hpp",
     "nlohmann-json",
-    "shader-slang"
+    "shader-slang",
+    "bext-ut"
   ],
   "version": "0.0.1",
   "name": "thyme"

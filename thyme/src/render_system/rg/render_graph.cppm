@@ -111,7 +111,7 @@ public:
     [[nodiscard]] auto addTextureResource(const std::string_view name, PersistentTextureInterface auto& texture)
             -> RenderGraphTextureId {
         return getOrCreateTexture(
-                RenderGraphPersistentTexture{ .texture = PersistentTexture(texture), .name = std::string(name) });
+                RenderGraphTexture{ .texture = PersistentTexture(texture), .name = std::string(name) });
     }
 
     [[nodiscard]] auto addTextureResource(std::string_view name, TextureCreateInfo texture) -> RenderGraphTextureId;

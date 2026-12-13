@@ -13,7 +13,12 @@ namespace th {
 
 RenderGraphBuilder::RenderGraphBuilder(RenderGraph& render_graph) : m_render_graph(render_graph) {}
 
+
 [[nodiscard]] auto RenderGraph::getOrCreateTexture(RenderGraphTexture texture) -> RenderGraphTextureId {
+    if (const auto it = std::ranges::find(m_textures, texture.name, &RenderGraphTexture::name); it != m_textures.end()) {
+        const auto id = std::distance(m_textures.begin(), it);
+        return RenderGraphTextureId{ .id = static_cast<std::uint32_t>(id) };
+    }
     m_textures.emplace_back(std::move(texture));
     m_last_texture_transition.emplace_back();
     return RenderGraphTextureId{ .id = static_cast<std::uint32_t>(m_textures.size() - 1) };
@@ -21,7 +26,7 @@ RenderGraphBuilder::RenderGraphBuilder(RenderGraph& render_graph) : m_render_gra
 
 [[nodiscard]] auto RenderGraph::addTextureResource(const std::string_view name, TextureCreateInfo texture)
         -> RenderGraphTextureId {
-    return getOrCreateTexture(RenderGraphTransientTexture{ .texture = std::move(texture), .name = std::string(name) });
+    return getOrCreateTexture(RenderGraphTexture{ .texture = std::move(texture), .name = std::string(name) });
 }
 
 auto RenderGraphBuilder::createTexture(std::string_view texture_name, TextureCreateInfo texture_create_info) const
@@ -89,22 +94,22 @@ void RenderGraph::execute(const vk::CommandBuffer command_buffer, const std::uin
                 [this](const auto resource) {
                     const auto& texture = m_textures[resource.id];
                     return std::visit(
-                            Overload{ [this](const RenderGraphPersistentTexture& persistent_texture) {
-                                         const auto [width, height] = persistent_texture.texture.getResolution();
-                                         return TextureData{
-                                             .image = persistent_texture.texture.getImage(),
-                                             .image_view = persistent_texture.texture.getImageView(),
-                                             .texture_data =
-                                                     TextureCreateInfo{ .extent = vk::Extent3D(width, height, 1),
-                                                                        .aspect_flags = vk::ImageAspectFlagBits::eColor,
-                                                                        .mip_levels = 1u },
-                                         };
-                                     },
-                                      [this](const RenderGraphTransientTexture& transient_texture) {
-                                          return m_texture_manager.createTexture(transient_texture.name,
-                                                                                 transient_texture.texture);
-                                      } },
-                            texture);
+                            Overload{
+                                    [this](const PersistentTexture& persistent_texture) {
+                                        const auto [width, height] = persistent_texture.getResolution();
+                                        return TextureData{
+                                            .image = persistent_texture.getImage(),
+                                            .image_view = persistent_texture.getImageView(),
+                                            .texture_data =
+                                                    TextureCreateInfo{ .extent = vk::Extent3D(width, height, 1),
+                                                                       .aspect_flags = vk::ImageAspectFlagBits::eColor,
+                                                                       .mip_levels = 1u },
+                                        };
+                                    },
+                                    [this, &name = texture.name](const RenderGraphTransientTexture& transient_texture) {
+                                        return m_texture_manager.createTexture(name, transient_texture);
+                                    } },
+                            texture.texture);
                 },
         .meshes = meshes,
     };
