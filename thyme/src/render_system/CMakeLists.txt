@@ -1,4 +1,5 @@
 SET(MODULE_FILES
+        driver.cppm
         renderer.cppm
         texture_manager.cppm
         viewport.cppm

@@ -5,9 +5,9 @@ export import :resource;
 
 import std;
 
-import th.render_system.vulkan;
-
+import th.render_system.driver;
 import th.render_system.texture_manager;
+import th.render_system.vulkan;
 
 export namespace th {
 
@@ -89,6 +89,7 @@ class RenderGraph {
     struct ExecutePass {
         ExecuteFunction exec;
         std::vector<ImageGraphTransition> transitions;
+        std::string name;
     };
 
     struct TouchType {
@@ -96,17 +97,19 @@ class RenderGraph {
         AccessType access_type;
     };
 
+    constexpr static auto max_uint32 = std::numeric_limits<std::uint32_t>::max();
     struct ResourceLifetime {
-        std::uint32_t first{ reinterpret_cast<std::uint32_t>(std::numeric_limits<std::uint32_t>::max) };
+        std::uint32_t first{ max_uint32 };
         std::uint32_t last{ 0 };
     };
 
 public:
-    explicit RenderGraph(TextureManager& texture_manager);
+    struct TextureStorageInterface {
+        std::function<TextureData(const std::string&, const TextureCreateInfo&)> get_or_create_texture;
+    };
+    explicit RenderGraph(TextureStorageInterface texture_storage);
 
-    void addPass(std::string pass_name, SetupFunction setup) {
-        m_passes.emplace_back(std::move(setup), std::move(pass_name));
-    }
+    void addPass(std::string pass_name, SetupFunction setup);
 
     [[nodiscard]] auto addTextureResource(const std::string_view name, PersistentTextureInterface auto& texture)
             -> RenderGraphTextureId {
@@ -118,16 +121,15 @@ public:
 
     void compile();
 
-    void execute(vk::CommandBuffer command_buffer, std::uint32_t frame_index, std::span<const GpuStaticMesh> meshes,
-                 vk::Extent2D viewport_size);
+    void execute(const Driver& driver, vk::CommandBuffer command_buffer, std::uint32_t frame_index,
+                 std::span<const GpuStaticMesh> meshes, vk::Extent2D viewport_size);
 
 private:
     [[nodiscard]] auto getOrCreateTexture(RenderGraphTexture texture) -> RenderGraphTextureId;
 
-    void setupPasses();
-
-    [[nodiscard]] auto buildAdjacencyList() const -> std::vector<std::vector<int>>;
-    void topologicalSort(const std::vector<std::vector<int>>& adjacency_list);
+    [[nodiscard]] auto buildAdjacencyList() const -> std::vector<std::vector<std::uint32_t>>;
+    [[nodiscard]] auto topologicalSort(const std::vector<std::vector<std::uint32_t>>& adjacency_list)
+            -> std::vector<std::uint32_t>;
     [[nodiscard]] auto recordResourcesTouches() const -> std::vector<std::vector<TouchType>>;
     [[nodiscard]] auto computeResourceLifetime(const std::vector<std::vector<TouchType>>& touches_list) const
             -> std::vector<ResourceLifetime>;
@@ -144,7 +146,7 @@ private:
 
     std::vector<std::uint32_t> m_sorted_passes;
 
-    TextureManager& m_texture_manager;
+    TextureStorageInterface m_texture_storage;
 };
 
 

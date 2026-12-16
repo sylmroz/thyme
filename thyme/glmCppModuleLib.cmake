@@ -8,10 +8,12 @@ target_compile_definitions(glmCppModule
         GLM_GTX_INLINE_NAMESPACE
         GLM_ENABLE_EXPERIMENTAL
 )
+
 target_include_directories(glmCppModule
         PUBLIC
         "${Stb_INCLUDE_DIR}/glm"
 )
+
 target_link_libraries(glmCppModule
         PUBLIC
         glm::glm

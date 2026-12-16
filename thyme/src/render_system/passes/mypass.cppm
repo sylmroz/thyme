@@ -147,7 +147,6 @@ public:
             command_buffer.bindIndexBuffer(mesh.index_buffer, 0, vk::IndexType::eUint32);
             command_buffer.drawIndexed(static_cast<std::uint32_t>(mesh.indices_size), 1, 0, 0, 0);
         }
-        command_buffer.draw(3, 1, 0, 0);
     }
 
     void setup(RenderGraph& render_graph, const RenderGraphTextureId resource) const {

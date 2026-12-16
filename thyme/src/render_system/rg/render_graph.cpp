@@ -7,6 +7,7 @@ import std;
 import :resource;
 
 import th.core.utils;
+import th.render_system.driver;
 import th.render_system.vulkan;
 
 namespace th {
@@ -15,7 +16,8 @@ RenderGraphBuilder::RenderGraphBuilder(RenderGraph& render_graph) : m_render_gra
 
 
 [[nodiscard]] auto RenderGraph::getOrCreateTexture(RenderGraphTexture texture) -> RenderGraphTextureId {
-    if (const auto it = std::ranges::find(m_textures, texture.name, &RenderGraphTexture::name); it != m_textures.end()) {
+    if (const auto it = std::ranges::find(m_textures, texture.name, &RenderGraphTexture::name);
+        it != m_textures.end()) {
         const auto id = std::distance(m_textures.begin(), it);
         return RenderGraphTextureId{ .id = static_cast<std::uint32_t>(id) };
     }
@@ -50,17 +52,22 @@ auto RenderGraphBuilder::declareRenderPass(RenderGraphRenderingAttachment render
     m_rendering_attachment = std::move(rendering_attachment);
 }
 
-RenderGraph::RenderGraph(TextureManager& texture_manager) : m_texture_manager(texture_manager) {}
+RenderGraph::RenderGraph(TextureStorageInterface texture_storage) : m_texture_storage(std::move(texture_storage)) {}
+
+void RenderGraph::addPass(std::string pass_name, SetupFunction setup) {
+    auto& render_graph_builder = m_setup_passes.emplace_back(*this);
+    m_execute_passes.emplace_back(
+            setup(render_graph_builder), std::vector<ImageGraphTransition>{}, std::string(pass_name));
+}
 
 void RenderGraph::compile() {
 
     // first lets make setup functions and build
-    setupPasses();
     const auto adjacency_list = buildAdjacencyList();
     // const auto touches = recordResourcesTouches();
     // const auto resource_lifetime = computeResourceLifetime(touches);
 
-    topologicalSort(adjacency_list);
+    m_sorted_passes = topologicalSort(adjacency_list);
     for (const auto index : m_sorted_passes) {
 
         auto& render_graph_builder = m_setup_passes[index];
@@ -86,7 +93,7 @@ void RenderGraph::compile() {
     }
 }
 
-void RenderGraph::execute(const vk::CommandBuffer command_buffer, const std::uint32_t frame_index,
+void RenderGraph::execute(const Driver& driver, const vk::CommandBuffer command_buffer, const std::uint32_t frame_index,
                           const std::span<const GpuStaticMesh> meshes, vk::Extent2D viewport_size) {
     const RenderGraphContext render_graph_context{
         .frame_index = frame_index,
@@ -107,7 +114,7 @@ void RenderGraph::execute(const vk::CommandBuffer command_buffer, const std::uin
                                         };
                                     },
                                     [this, &name = texture.name](const RenderGraphTransientTexture& transient_texture) {
-                                        return m_texture_manager.createTexture(name, transient_texture);
+                                        return m_texture_storage.get_or_create_texture(name, transient_texture);
                                     } },
                             texture.texture);
                 },
@@ -115,7 +122,7 @@ void RenderGraph::execute(const vk::CommandBuffer command_buffer, const std::uin
     };
 
     for (const auto index : m_sorted_passes) {
-        auto& [exec, transitions] = m_execute_passes[index];
+        [[maybe_unused]] auto& [exec, transitions, name] = m_execute_passes[index];
         DependencyTracker dependency_tracker;
         for (const auto& [resource, from, to] : transitions) {
             const auto image_data = render_graph_context.getTexture(resource);
@@ -123,7 +130,7 @@ void RenderGraph::execute(const vk::CommandBuffer command_buffer, const std::uin
                     image_data.image, image_data.texture_data.aspect_flags, image_data.texture_data.mip_levels, from);
             dependency_tracker.addImageBarrier(state.getImageMemoryBarrier(to));
         }
-        dependency_tracker.flush(command_buffer);
+        dependency_tracker.flush(driver, command_buffer);
 
         if (const auto& rendering_attachment = m_setup_passes[index].m_rendering_attachment;
             rendering_attachment.has_value()) {
@@ -159,32 +166,26 @@ void RenderGraph::execute(const vk::CommandBuffer command_buffer, const std::uin
                     | std::ranges::to<std::vector<vk::RenderingAttachmentInfo>>();
 
             // const auto [left, bottom, width, height] = rendering_attachment.value().viewport;
-            const auto rendering_info = vk::RenderingInfo{
-                .renderArea = vk::Rect2D{ .offset = vk::Offset2D{ .x = 0, .y = 0 }, .extent = viewport_size },
-                .layerCount = 1,
-                .viewMask = 0,
-                .colorAttachmentCount = static_cast<std::uint32_t>(color_attachments.size()),
-                .pColorAttachments = color_attachments.data(),
-            };
-            command_buffer.beginRendering(rendering_info);
+            driver.beginRendering(command_buffer,
+                                  vk::RenderingInfo{
+                                          .renderArea = vk::Rect2D{ .offset = vk::Offset2D{ .x = 0, .y = 0 },
+                                                                    .extent = viewport_size },
+                                          .layerCount = 1,
+                                          .viewMask = 0,
+                                          .colorAttachmentCount = static_cast<std::uint32_t>(color_attachments.size()),
+                                          .pColorAttachments = color_attachments.data(),
+                                  });
             exec(render_graph_context, command_buffer);
-            command_buffer.endRendering();
+            driver.endRendering(command_buffer);
         } else {
             exec(render_graph_context, command_buffer);
         }
     }
 }
 
-void RenderGraph::setupPasses() {
-    for ([[maybe_unused]] auto& [setup, pass_name] : m_passes) {
-        auto& render_graph_builder = m_setup_passes.emplace_back(*this);
-        m_execute_passes.emplace_back(setup(render_graph_builder), std::vector<ImageGraphTransition>{});
-    }
-}
-
-auto RenderGraph::buildAdjacencyList() const -> std::vector<std::vector<int>> {
-    std::vector<std::vector<int>> adjacency_list;
-    adjacency_list.reserve(m_passes.size());
+auto RenderGraph::buildAdjacencyList() const -> std::vector<std::vector<std::uint32_t>> {
+    std::vector<std::vector<std::uint32_t>> adjacency_list;
+    adjacency_list.reserve(m_execute_passes.size());
 
     for (int node_id{ 0 }; auto& node : m_setup_passes) {
         auto& adjacency_node_dependencies = adjacency_list.emplace_back();
@@ -215,7 +216,8 @@ auto RenderGraph::buildAdjacencyList() const -> std::vector<std::vector<int>> {
     return adjacency_list;
 }
 
-void RenderGraph::topologicalSort(const std::vector<std::vector<int>>& adjacency_list) {
+auto RenderGraph::topologicalSort(const std::vector<std::vector<std::uint32_t>>& adjacency_list)
+        -> std::vector<std::uint32_t> {
     std::vector indegree(adjacency_list.size(), 0);
     for (const auto adj : adjacency_list) {
         for (const auto next : adj) {
@@ -223,18 +225,19 @@ void RenderGraph::topologicalSort(const std::vector<std::vector<int>>& adjacency
         }
     }
 
-    std::queue<int> q;
-    for (int i{ 0 }; i < indegree.size(); i++) {
+    std::queue<std::uint32_t> q;
+    for (std::uint32_t i{ 0 }; i < indegree.size(); i++) {
         if (indegree[i] == 0) {
             q.push(i);
         }
     }
 
-    m_sorted_passes.clear();
+    std::vector<std::uint32_t> sorted_pass;
+    sorted_pass.reserve(adjacency_list.size());
     while (!q.empty()) {
         const auto top = q.front();
         q.pop();
-        m_sorted_passes.push_back(top);
+        sorted_pass.push_back(top);
         for (const auto next : adjacency_list[top]) {
             --indegree[next];
             if (indegree[next] == 0) {
@@ -242,6 +245,7 @@ void RenderGraph::topologicalSort(const std::vector<std::vector<int>>& adjacency
             }
         }
     }
+    return sorted_pass;
 }
 
 auto RenderGraph::recordResourcesTouches() const -> std::vector<std::vector<TouchType>> {

@@ -5,6 +5,7 @@ SET(MODULE_FILES
         vulkan_buffer.cppm
         vulkan_command_buffers.cppm
         vulkan_device.cppm
+        vulkan_driver.cppm
         vulkan_framework.cppm
         vulkan_graphic_context.cppm
         vulkan_graphic_pipeline.cppm

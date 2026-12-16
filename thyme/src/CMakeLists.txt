@@ -32,10 +32,6 @@ add_subdirectory(render_system)
 add_subdirectory(scene)
 add_subdirectory(ui)
 
-set_target_properties(${PROJECT_NAME} PROPERTIES
-		CXX_STANDARD 23
-		CXX_EXTENSIONS OFF)
-
 if (LOGGER_USE_STD_PRINT)
 	add_compile_definitions(LOGGER_USE_STD_PRINT)
 endif ()

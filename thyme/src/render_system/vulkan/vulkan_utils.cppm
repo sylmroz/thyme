@@ -10,6 +10,7 @@ import glm;
 import vulkan;
 
 import th.scene.model;
+import th.render_system.driver;
 
 export namespace th {
 
@@ -524,15 +525,17 @@ public:
         m_buffer_memory_barriers.push_back(memory_barrier);
     }
 
-    void flush(const vk::CommandBuffer command_buffer) {
-        command_buffer.pipelineBarrier2(vk::DependencyInfo{
-                .memoryBarrierCount = static_cast<std::uint32_t>(m_memory_barriers.size()),
-                .pMemoryBarriers = m_memory_barriers.data(),
-                .bufferMemoryBarrierCount = static_cast<std::uint32_t>(m_buffer_memory_barriers.size()),
-                .pBufferMemoryBarriers = m_buffer_memory_barriers.data(),
-                .imageMemoryBarrierCount = static_cast<std::uint32_t>(m_image_memory_barriers.size()),
-                .pImageMemoryBarriers = m_image_memory_barriers.data(),
-        });
+    void flush(const Driver& driver, const vk::CommandBuffer command_buffer) {
+        driver.pipelineBarrier2(
+                command_buffer,
+                vk::DependencyInfo{
+                        .memoryBarrierCount = static_cast<std::uint32_t>(m_memory_barriers.size()),
+                        .pMemoryBarriers = m_memory_barriers.data(),
+                        .bufferMemoryBarrierCount = static_cast<std::uint32_t>(m_buffer_memory_barriers.size()),
+                        .pBufferMemoryBarriers = m_buffer_memory_barriers.data(),
+                        .imageMemoryBarrierCount = static_cast<std::uint32_t>(m_image_memory_barriers.size()),
+                        .pImageMemoryBarriers = m_image_memory_barriers.data(),
+                });
         m_memory_barriers.clear();
         m_buffer_memory_barriers.clear();
         m_image_memory_barriers.clear();
