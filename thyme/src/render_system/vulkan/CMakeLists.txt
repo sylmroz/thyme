@@ -1,7 +1,6 @@
 SET(MODULE_FILES
         $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/vulkan_debug.cppm>
         vulkan_backend.cppm
-        gui.cppm
         vulkan_buffer.cppm
         vulkan_command_buffers.cppm
         vulkan_device.cppm
@@ -9,6 +8,7 @@ SET(MODULE_FILES
         vulkan_framework.cppm
         vulkan_graphic_context.cppm
         vulkan_graphic_pipeline.cppm
+        vulkan_imgui.cppm
         vulkan_model.cppm
         vulkan_shader.cppm
         vulkan_swapchain.cppm
@@ -23,6 +23,7 @@ set(SRC_FILES
         vulkan_device.cpp
         vulkan_framework.cpp
         vulkan_graphic_pipeline.cpp
+        vulkan_imgui.cpp
         vulkan_model.cpp
         vulkan_shader.cpp
         vulkan_swapchain.cpp

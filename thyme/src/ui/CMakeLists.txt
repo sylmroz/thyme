@@ -1,5 +1,5 @@
 set(MODULE_FILES
-        gui.cppm
+        vulkan_imgui.cppm
 )
 
 set(SRC_FILES

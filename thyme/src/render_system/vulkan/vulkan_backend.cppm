@@ -7,7 +7,7 @@ import vulkan;
 
 import th.core.logger;
 
-export import :gui;
+export import :imgui;
 export import :buffer;
 export import :command_buffers;
 export import :device;

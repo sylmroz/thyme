@@ -94,7 +94,7 @@ void RenderGraph::compile() {
 }
 
 void RenderGraph::execute(const Driver& driver, const vk::CommandBuffer command_buffer, const std::uint32_t frame_index,
-                          const std::span<const GpuStaticMesh> meshes, const vk::Extent2D viewport_size) {
+                          const std::span<const GpuStaticMesh> meshes, [[maybe_unused]] const vk::Extent2D viewport_size) {
 
     const auto render_graph_context = createContext(frame_index, meshes);
     for (const auto index : m_sorted_passes) {

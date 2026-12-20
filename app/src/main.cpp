@@ -14,6 +14,7 @@ import th.scene.texture_data;
 import th.platform.window;
 import th.platform.glfw.glfw_window;
 
+import th.render_system.driver;
 import th.render_system.render_graph;
 import th.render_system.passes;
 import th.render_system.vulkan;
@@ -59,6 +60,25 @@ public:
 
         const auto swapchain_resource = render_graph.addTextureResource("swapchain", m_swapchain);
         th::copyTextureToTexturePass("textureToSwapChain", render_graph, resource, swapchain_resource);
+
+        render_graph.addPass("imgui", [&](th::RenderGraphBuilder& builder) -> th::RenderPass {
+            builder.read(swapchain_resource,
+                         th::ImageTransition{ .layout = vk::ImageLayout::eColorAttachmentOptimal,
+                                              .access_flag_bits = vk::AccessFlagBits2::eColorAttachmentRead });
+            builder.write(swapchain_resource,
+                          th::ImageTransition{ .layout = vk::ImageLayout::eColorAttachmentOptimal,
+                                               .access_flag_bits = vk::AccessFlagBits2::eColorAttachmentWrite });
+            return th::RenderPass(
+                    [=]([[maybe_unused]] th::RenderGraphContext context,
+                        const vk::CommandBuffer command_buffer) -> void {
+                        ImGui::ShowDemoWindow();
+                        m_vulkan_imgui.render(command_buffer);
+                    },
+                    th::RenderGraphRenderingAttachment{
+                            .color = { th::RenderingAttachment{ .image = swapchain_resource,
+                                                                .load_op = vk::AttachmentLoadOp::eLoad,
+                                                                .store_op = vk::AttachmentStoreOp::eStore } } });
+        });
     }
     ~ThymeApp() override = default;
 

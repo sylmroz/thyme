@@ -52,6 +52,14 @@ WindowedApplication::WindowedApplication(const WindowedApplicationInitInfo& wind
                   return vk::Extent2D{ .width = fbs.x, .height = fbs.y };
               },
               logger),
+      m_vulkan_imgui(m_physical_devices.current(),
+                     m_logical_device,
+                     m_window,
+                     VulkanImGuiInitInfo{ .instance = m_vulkan_framework.getInstance(),
+                                          .queue_family = m_queue_family_index,
+                                          .image_count = m_swapchain.getImageCount(),
+                                          .surface_format = m_swapchain.getFormat() },
+                     logger),
       m_logger(logger) {}
 
 void WindowedApplication::run() {
@@ -110,6 +118,7 @@ void WindowedApplication::run() {
             continue;
         }
 
+        m_vulkan_imgui.start();
         RenderGraph render_graph(
                 { .get_or_create_texture = [&texture_manager](const std::string& name,
                                                               const TextureCreateInfo& texture_create_info) {

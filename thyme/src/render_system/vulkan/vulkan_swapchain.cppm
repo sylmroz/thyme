@@ -86,6 +86,10 @@ public:
         return m_swapchain_format;
     }
 
+    [[nodiscard]] auto getImageCount() const -> std::uint32_t {
+        return static_cast<std::uint32_t>(m_swapchain_frames.getSwapchainFramesCount());
+    }
+
     [[nodiscard]] auto getImage() const noexcept -> vk::Image;
     [[nodiscard]] auto getImageView() const noexcept -> vk::ImageView;
     [[nodiscard]] auto getResolution() const noexcept -> vk::Extent2D;

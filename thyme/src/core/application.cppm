@@ -52,6 +52,8 @@ protected:
 
     VulkanSwapchain2 m_swapchain;
 
+    VulkanImGui m_vulkan_imgui;
+
     Logger& m_logger;
 };
 
