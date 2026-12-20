@@ -54,10 +54,10 @@ auto RenderGraphBuilder::declareRenderPass(RenderGraphRenderingAttachment render
 
 RenderGraph::RenderGraph(TextureStorageInterface texture_storage) : m_texture_storage(std::move(texture_storage)) {}
 
-void RenderGraph::addPass(std::string pass_name, SetupFunction setup) {
+void RenderGraph::addPass(std::string pass_name, const SetupFunction& setup) {
     auto& render_graph_builder = m_setup_passes.emplace_back(*this);
-    m_execute_passes.emplace_back(
-            setup(render_graph_builder), std::vector<ImageGraphTransition>{}, std::string(pass_name));
+    m_execute_passes.emplace_back(RenderGraphPass{
+            .exec = PassWrapper(setup(render_graph_builder)), .transitions = {}, .name = std::string(pass_name) });
 }
 
 void RenderGraph::compile() {
@@ -94,33 +94,9 @@ void RenderGraph::compile() {
 }
 
 void RenderGraph::execute(const Driver& driver, const vk::CommandBuffer command_buffer, const std::uint32_t frame_index,
-                          const std::span<const GpuStaticMesh> meshes, vk::Extent2D viewport_size) {
-    const RenderGraphContext render_graph_context{
-        .frame_index = frame_index,
-        .getTexture =
-                [this](const auto resource) {
-                    const auto& texture = m_textures[resource.id];
-                    return std::visit(
-                            Overload{
-                                    [this](const PersistentTexture& persistent_texture) {
-                                        const auto [width, height] = persistent_texture.getResolution();
-                                        return TextureData{
-                                            .image = persistent_texture.getImage(),
-                                            .image_view = persistent_texture.getImageView(),
-                                            .texture_data =
-                                                    TextureCreateInfo{ .extent = vk::Extent3D(width, height, 1),
-                                                                       .aspect_flags = vk::ImageAspectFlagBits::eColor,
-                                                                       .mip_levels = 1u },
-                                        };
-                                    },
-                                    [this, &name = texture.name](const RenderGraphTransientTexture& transient_texture) {
-                                        return m_texture_storage.get_or_create_texture(name, transient_texture);
-                                    } },
-                            texture.texture);
-                },
-        .meshes = meshes,
-    };
+                          const std::span<const GpuStaticMesh> meshes, const vk::Extent2D viewport_size) {
 
+    const auto render_graph_context = createContext(frame_index, meshes);
     for (const auto index : m_sorted_passes) {
         [[maybe_unused]] auto& [exec, transitions, name] = m_execute_passes[index];
         DependencyTracker dependency_tracker;
@@ -131,55 +107,7 @@ void RenderGraph::execute(const Driver& driver, const vk::CommandBuffer command_
             dependency_tracker.addImageBarrier(state.getImageMemoryBarrier(to));
         }
         dependency_tracker.flush(driver, command_buffer);
-
-        if (const auto& rendering_attachment = m_setup_passes[index].m_rendering_attachment;
-            rendering_attachment.has_value()) {
-            const auto color_attachments =
-                    rendering_attachment.value().color
-                    | std::views::transform([&](const RenderingAttachment& attachment) {
-                          const auto texture = render_graph_context.getTexture(attachment.image);
-                          if (attachment.resolve_image.has_value()) {
-                              const auto resolve_image_view =
-                                      render_graph_context.getTexture(attachment.resolve_image.value().image)
-                                              .image_view;
-                              return vk::RenderingAttachmentInfo{
-                                  .imageView = texture.image_view,
-                                  .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-                                  .resolveMode = attachment.resolve_image.value().resolve_mode,
-                                  .resolveImageView = resolve_image_view,
-                                  .resolveImageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-                                  .loadOp = attachment.load_op,
-                                  .storeOp = attachment.store_op,
-                                  .clearValue = attachment.clear_value,
-                              };
-                          }
-
-                          return vk::RenderingAttachmentInfo{
-                              .imageView = texture.image_view,
-                              .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-                              .resolveMode = vk::ResolveModeFlagBits::eNone,
-                              .loadOp = attachment.load_op,
-                              .storeOp = attachment.store_op,
-                              .clearValue = attachment.clear_value,
-                          };
-                      })
-                    | std::ranges::to<std::vector<vk::RenderingAttachmentInfo>>();
-
-            // const auto [left, bottom, width, height] = rendering_attachment.value().viewport;
-            driver.beginRendering(command_buffer,
-                                  vk::RenderingInfo{
-                                          .renderArea = vk::Rect2D{ .offset = vk::Offset2D{ .x = 0, .y = 0 },
-                                                                    .extent = viewport_size },
-                                          .layerCount = 1,
-                                          .viewMask = 0,
-                                          .colorAttachmentCount = static_cast<std::uint32_t>(color_attachments.size()),
-                                          .pColorAttachments = color_attachments.data(),
-                                  });
-            exec(render_graph_context, command_buffer);
-            driver.endRendering(command_buffer);
-        } else {
-            exec(render_graph_context, command_buffer);
-        }
+        exec.execute(render_graph_context, command_buffer, driver);
     }
 }
 
@@ -279,6 +207,35 @@ auto RenderGraph::computeResourceLifetime(const std::vector<std::vector<TouchTyp
     }
 
     return resource_lifetimes;
+}
+
+auto RenderGraph::createContext(const uint32_t frame_index, const std::span<const GpuStaticMesh> meshes) const
+        -> RenderGraphContext {
+    return {
+        .frame_index = frame_index,
+        .getTexture =
+                [this](const auto resource) {
+                    const auto& texture = m_textures[resource.id];
+                    return std::visit(
+                            Overload{
+                                    [this](const PersistentTexture& persistent_texture) {
+                                        const auto [width, height] = persistent_texture.getResolution();
+                                        return TextureData{
+                                            .image = persistent_texture.getImage(),
+                                            .image_view = persistent_texture.getImageView(),
+                                            .texture_data =
+                                                    TextureCreateInfo{ .extent = vk::Extent3D(width, height, 1),
+                                                                       .aspect_flags = vk::ImageAspectFlagBits::eColor,
+                                                                       .mip_levels = 1u },
+                                        };
+                                    },
+                                    [this, &name = texture.name](const RenderGraphTransientTexture& transient_texture) {
+                                        return m_texture_storage.get_or_create_texture(name, transient_texture);
+                                    } },
+                            texture.texture);
+                },
+        .meshes = meshes,
+    };
 }
 
 /*auto th::RenderGraph::cullPasses(const std::vector<std::vector<TouchType>>& touches_list) const -> std::vector<bool> {

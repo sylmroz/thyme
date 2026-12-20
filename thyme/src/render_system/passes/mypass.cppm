@@ -150,7 +150,7 @@ public:
     }
 
     void setup(RenderGraph& render_graph, const RenderGraphTextureId resource) const {
-        render_graph.addPass("triangle2", [resource, this](RenderGraphBuilder& builder) -> ExecuteFunction {
+        render_graph.addPass("triangle2", [resource, this](RenderGraphBuilder& builder) -> Pass {
             builder.write(resource,
                           ImageTransition{
                                   .layout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -158,15 +158,14 @@ public:
                                   .access_flag_bits = vk::AccessFlagBits2::eColorAttachmentWrite,
                           });
 
-            builder.declareRenderPass("triangle_output", RenderingAttachment{
-                .image = resource
-            });
-
-            return [=](const RenderGraphContext& context, const vk::CommandBuffer command_buffer) -> void {
-                draw(PassDrawContext{ .command_buffer = command_buffer,
-                                      .frame_index = context.frame_index,
-                                      .meshes = context.meshes });
-            };
+            return RenderPass(
+                    [=](const RenderGraphContext& context, const vk::CommandBuffer command_buffer) -> void {
+                        draw(PassDrawContext{ .command_buffer = command_buffer,
+                                              .frame_index = context.frame_index,
+                                              .meshes = context.meshes });
+                    },
+                    RenderGraphRenderingAttachment{ .color = std::vector{ RenderingAttachment{ .image = resource } },
+                                                    .name = "triangle_output" });
         });
     }
 

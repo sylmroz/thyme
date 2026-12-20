@@ -9,7 +9,6 @@ export struct Driver {
     virtual void pipelineBarrier2(vk::CommandBuffer, vk::DependencyInfo) const = 0;
     virtual void beginRendering(vk::CommandBuffer, vk::RenderingInfo) const = 0;
     virtual void endRendering(vk::CommandBuffer) const = 0;
-
 };
 
 }

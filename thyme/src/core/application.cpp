@@ -122,9 +122,7 @@ void WindowedApplication::run() {
                          ImageTransition{ .layout = vk::ImageLayout::ePresentSrcKHR,
                                           .pipeline_stage = vk::PipelineStageFlagBits2::eBottomOfPipe });
 
-            return [=](const RenderGraphContext&, vk::CommandBuffer) -> void {
-
-            };
+            return ExecutePass([=](const RenderGraphContext&, vk::CommandBuffer) -> void {});
         });
 
         m_renderer.beginFrame(m_logical_device, wait_for_frame_semaphore.value().image_available_semaphore);

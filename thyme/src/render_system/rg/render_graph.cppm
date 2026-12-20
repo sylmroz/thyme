@@ -2,6 +2,7 @@ export module th.render_system.render_graph;
 
 export import :rendering_attachment;
 export import :resource;
+export import :node;
 
 import std;
 
@@ -63,31 +64,18 @@ private:
     std::optional<RenderGraphRenderingAttachment> m_rendering_attachment;
 };
 
-struct RenderGraphContext {
-    std::uint32_t frame_index;
-    std::function<TextureData(RenderGraphTextureId)> getTexture;
-    std::span<const GpuStaticMesh> meshes;
-};
-
-using ExecuteFunction = std::function<void(const RenderGraphContext&, vk::CommandBuffer)>;
-using SetupFunction = std::function<ExecuteFunction(RenderGraphBuilder&)>;
+// using ExecuteFunction = std::function<void(const RenderGraphContext&, vk::CommandBuffer)>;
+using SetupFunction = std::function<Pass(RenderGraphBuilder&)>;
 
 class RenderGraph {
-
-    struct Pass {
-        SetupFunction setup;
-        std::string name;
-    };
-
-
     struct ImageGraphTransition {
         RenderGraphTextureId resource;
         ImageTransition from;
         ImageTransition to;
     };
 
-    struct ExecutePass {
-        ExecuteFunction exec;
+    struct RenderGraphPass {
+        PassWrapper exec;
         std::vector<ImageGraphTransition> transitions;
         std::string name;
     };
@@ -109,7 +97,7 @@ public:
     };
     explicit RenderGraph(TextureStorageInterface texture_storage);
 
-    void addPass(std::string pass_name, SetupFunction setup);
+    void addPass(std::string pass_name, const SetupFunction& setup);
 
     [[nodiscard]] auto addTextureResource(const std::string_view name, PersistentTextureInterface auto& texture)
             -> RenderGraphTextureId {
@@ -135,11 +123,13 @@ private:
             -> std::vector<ResourceLifetime>;
     // [[nodiscard]] auto cullPasses(const std::vector<std::vector<TouchType>>& touches_list) const -> std::vector<bool>;
 
+    [[nodiscard]] auto createContext(const uint32_t frame_index, const std::span<const GpuStaticMesh> meshes) const -> RenderGraphContext;
+
 private:
     std::vector<Pass> m_passes;
     std::vector<RenderGraphBuilder> m_setup_passes;
 
-    std::vector<ExecutePass> m_execute_passes;
+    std::vector<RenderGraphPass> m_execute_passes;
 
     std::vector<RenderGraphTexture> m_textures;
     std::vector<RenderGraphImageTransition> m_last_texture_transition;

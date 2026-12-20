@@ -28,13 +28,12 @@ auto main() -> int {
                     const auto first_resource =
                             render_graph.addTextureResource("first_texture", RenderGraphTransientTexture{});
                     static std::uint32_t counter{ 0 };
-                    render_graph.addPass("first pass",
-                                         [first_resource](RenderGraphBuilder& builder) -> ExecuteFunction {
-                                             builder.write(first_resource, ImageTransition{});
-                                             return [](const RenderGraphContext&, vk::CommandBuffer) -> void {
-                                                 ++counter;
-                                             };
-                                         });
+                    render_graph.addPass("first pass", [first_resource](RenderGraphBuilder& builder) -> Pass {
+                        builder.write(first_resource, ImageTransition{});
+                        return ExecutePass([](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                            ++counter;
+                        });
+                    });
                     then("it should compile") = [&] -> void {
                         render_graph.compile();
                         render_graph.execute(MockDriver(), vk::CommandBuffer{}, 0, {}, {});
@@ -57,45 +56,45 @@ auto main() -> int {
 
                 static std::uint32_t pass_execution_order{ 0 };
 
-                render_graph.addPass("pass1", [&](RenderGraphBuilder& builder) -> ExecuteFunction {
+                render_graph.addPass("pass1", [&](RenderGraphBuilder& builder) -> Pass {
                     builder.write(t1, {});
-                    return [&](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                    return ExecutePass([&](const RenderGraphContext&, vk::CommandBuffer) -> void {
                         expect(pass_execution_order == 0);
                         ++pass_execution_order;
-                    };
+                    });
                 });
-                render_graph.addPass("pass2", [&](RenderGraphBuilder& builder) -> ExecuteFunction {
+                render_graph.addPass("pass2", [&](RenderGraphBuilder& builder) -> Pass {
                     builder.read(t1, {});
                     builder.write(t2, {});
-                    return [&](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                    return Pass(ExecutePass([&](const RenderGraphContext&, vk::CommandBuffer) -> void {
                         expect(pass_execution_order == 1);
                         ++pass_execution_order;
-                    };
+                    }));
                 });
-                render_graph.addPass("pass3", [&](RenderGraphBuilder& builder) -> ExecuteFunction {
+                render_graph.addPass("pass3", [&](RenderGraphBuilder& builder) -> Pass {
                     builder.read(t1, {});
                     builder.read(t2, {});
                     builder.write(t3, {});
-                    return [&](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                    return ExecutePass([&](const RenderGraphContext&, vk::CommandBuffer) -> void {
                         expect(pass_execution_order == 2);
                         ++pass_execution_order;
-                    };
+                    });
                 });
-                render_graph.addPass("pass4", [&](RenderGraphBuilder& builder) -> ExecuteFunction {
+                render_graph.addPass("pass4", [&](RenderGraphBuilder& builder) -> Pass {
                     builder.read(t3, {});
                     builder.write(t4, {});
-                    return [&](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                    return ExecutePass([&](const RenderGraphContext&, vk::CommandBuffer) -> void {
                         expect(pass_execution_order == 3);
                         ++pass_execution_order;
-                    };
+                    });
                 });
-                render_graph.addPass("pass5", [&](RenderGraphBuilder& builder) -> ExecuteFunction {
+                render_graph.addPass("pass5", [&](RenderGraphBuilder& builder) -> Pass {
                     builder.read(t4, {});
                     builder.write(t5, {});
-                    return [&](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                    return ExecutePass([&](const RenderGraphContext&, vk::CommandBuffer) -> void {
                         expect(pass_execution_order == 4);
                         ++pass_execution_order;
-                    };
+                    });
                 });
                 then("it should execute in correct order") = [&] -> void {
                     render_graph.compile();
@@ -116,45 +115,45 @@ auto main() -> int {
 
                 static std::uint32_t pass_execution_order{ 0 };
 
-                render_graph.addPass("pass2", [&](RenderGraphBuilder& builder) -> ExecuteFunction {
+                render_graph.addPass("pass2", [&](RenderGraphBuilder& builder) -> Pass {
                     builder.read(t1, {});
                     builder.write(t2, {});
-                    return [&](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                    return ExecutePass([&](const RenderGraphContext&, vk::CommandBuffer) -> void {
                         expect(pass_execution_order == 1);
                         ++pass_execution_order;
-                    };
+                    });
                 });
-                render_graph.addPass("pass1", [&](RenderGraphBuilder& builder) -> ExecuteFunction {
+                render_graph.addPass("pass1", [&](RenderGraphBuilder& builder) -> Pass {
                     builder.write(t1, {});
-                    return [&](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                    return ExecutePass([&](const RenderGraphContext&, vk::CommandBuffer) -> void {
                         expect(pass_execution_order == 0);
                         ++pass_execution_order;
-                    };
+                    });
                 });
-                render_graph.addPass("pass4", [&](RenderGraphBuilder& builder) -> ExecuteFunction {
+                render_graph.addPass("pass4", [&](RenderGraphBuilder& builder) -> Pass {
                     builder.read(t3, {});
                     builder.write(t4, {});
-                    return [&](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                    return ExecutePass([&](const RenderGraphContext&, vk::CommandBuffer) -> void {
                         expect(pass_execution_order == 3);
                         ++pass_execution_order;
-                    };
+                    });
                 });
-                render_graph.addPass("pass5", [&](RenderGraphBuilder& builder) -> ExecuteFunction {
+                render_graph.addPass("pass5", [&](RenderGraphBuilder& builder) -> Pass {
                     builder.read(t4, {});
                     builder.write(t5, {});
-                    return [&](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                    return ExecutePass([&](const RenderGraphContext&, vk::CommandBuffer) -> void {
                         expect(pass_execution_order == 4);
                         ++pass_execution_order;
-                    };
+                    });
                 });
-                render_graph.addPass("pass3", [&](RenderGraphBuilder& builder) -> ExecuteFunction {
+                render_graph.addPass("pass3", [&](RenderGraphBuilder& builder) -> Pass {
                     builder.read(t1, {});
                     builder.read(t2, {});
                     builder.write(t3, {});
-                    return [&](const RenderGraphContext&, vk::CommandBuffer) -> void {
+                    return ExecutePass([&](const RenderGraphContext&, vk::CommandBuffer) -> void {
                         expect(pass_execution_order == 2);
                         ++pass_execution_order;
-                    };
+                    });
                 });
                 then("it should execute in correct order") = [&] -> void {
                     render_graph.compile();

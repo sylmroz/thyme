@@ -20,7 +20,7 @@ void Renderer::draw(const vk::raii::Device& device, RenderGraph& render_graph, c
     render_graph.compile();
     const auto command_buffer = m_command_buffers_pool.get().getBuffer(device);
     setCommandBufferFrameSize(command_buffer, resolution);
-    auto vulkan_driver = VulkanDriver();
+    const auto vulkan_driver = VulkanDriver{};
     render_graph.execute(vulkan_driver, command_buffer, getCurrentFrameIndex(), m_meshes, resolution);
 }
 
