@@ -29,6 +29,7 @@ private:
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
         io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+        //io.ConfigDockingAlwaysTabBar = true;
 
         ImGui::StyleColorsDark();
 

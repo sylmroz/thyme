@@ -46,7 +46,7 @@ public:
         [[maybe_unused]] static auto glfw_context = GlfwContext();
     }
 
-    [[nodiscard]] auto createSurface(const vk::raii::Instance& instance) const -> vk::raii::SurfaceKHR;
+    [[nodiscard]] auto createSurface(const vk::raii::Instance& instance, const Logger& logger) const -> vk::raii::SurfaceKHR;
 
     [[nodiscard]] static auto getExtensions() noexcept -> std::vector<std::string> {
         return GlfwContext::getExtensions();

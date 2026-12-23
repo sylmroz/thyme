@@ -28,13 +28,13 @@ WindowedApplication::WindowedApplication(const WindowedApplicationInitInfo& wind
               VulkanFramework::InitInfo{ .app_name = windowed_application_init_info.window_config.name,
                                          .engine_name = windowed_application_init_info.window_config.name },
               logger)),
-      m_surface(m_window.createSurface(m_vulkan_framework.getInstance())),
-      m_physical_devices(filterDevices(m_vulkan_framework.getPhysicalDevices(), m_surface)),
+      m_surface(m_window.createSurface(m_vulkan_framework.getInstance(), logger)),
+      m_physical_devices(filterDevices(m_vulkan_framework.getPhysicalDevices(), m_surface, logger), logger),
       m_queue_family_index(selectQueueFamilyIndex(*m_physical_devices.current(),
                                                   vk::QueueFlagBits::eGraphics | vk::QueueFlagBits::eTransfer
                                                           | vk::QueueFlagBits::eCompute,
                                                   *m_surface)),
-      m_logical_device(createLogicalDevice(m_physical_devices.current(), m_queue_family_index)),
+      m_logical_device(createLogicalDevice(m_physical_devices.current(), m_queue_family_index, logger)),
       m_allocator(m_vulkan_framework.getInstance(),
                   m_logical_device,
                   vma::AllocatorCreateInfo{
@@ -99,9 +99,13 @@ void WindowedApplication::run() {
                                              rect_indices,
                                              rect_vertices));
 
-    TextureManager texture_manager([this](const TextureCreateInfo& texture_create_info) {
-        return createTexture(m_allocator, m_logical_device, texture_create_info);
-    });
+    TextureManager texture_manager(
+            [this](const TextureCreateInfo& texture_create_info, std::string_view debug_name) {
+                return createTexture(m_allocator, m_logical_device, texture_create_info, debug_name);
+            },
+            [this](ImageMemoryImageView2 image_memory_image_view2) {
+                m_renderer.putObjectToDeletionQueue(std::move(image_memory_image_view2));
+            });
 
     m_window_events_handlers.addEventListener<WindowResizedEvent>([this](WindowResizedEvent) {
         m_renderer.flush(m_logical_device);
@@ -113,12 +117,11 @@ void WindowedApplication::run() {
         if (m_window.isMinimalized()) {
             continue;
         }
+        m_vulkan_imgui.start();
         const auto wait_for_frame_semaphore = m_swapchain.prepareFrame(m_physical_devices.current(), m_logical_device);
         if (!wait_for_frame_semaphore.has_value()) {
             continue;
         }
-
-        m_vulkan_imgui.start();
         RenderGraph render_graph(
                 { .get_or_create_texture = [&texture_manager](const std::string& name,
                                                               const TextureCreateInfo& texture_create_info) {

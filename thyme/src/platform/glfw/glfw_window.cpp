@@ -95,7 +95,8 @@ GlfwWindow::GlfwWindow(const WindowConfig& config, WindowEventsHandlers& event_h
     });
 }
 
-auto GlfwWindow::createSurface(const vk::raii::Instance& instance) const -> vk::raii::SurfaceKHR {
+auto GlfwWindow::createSurface(const vk::raii::Instance& instance, const Logger& logger) const -> vk::raii::SurfaceKHR {
+    logger.debug("Creating surface");
     VkSurfaceKHR surface{ nullptr };
     if (const auto result = glfwCreateWindowSurface(*instance, this->getHandler().get(), nullptr, &surface);
         result != VK_SUCCESS) {

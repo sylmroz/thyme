@@ -550,6 +550,18 @@ private:
 }// namespace th
 
 export template <>
+struct std::formatter<vk::Extent2D> {
+    constexpr auto parse(std::format_parse_context& ctx) {
+        return ctx.begin();
+    }
+
+    template <typename FormatContext>
+    auto format(const vk::Extent2D& ex, FormatContext& ctx) const {
+        return std::format_to(ctx.out(), "({}, {})", ex.width, ex.height);
+    }
+};
+
+export template <>
 struct std::formatter<vk::Extent3D> {
     constexpr auto parse(std::format_parse_context& ctx) {
         return ctx.begin();
@@ -559,4 +571,4 @@ struct std::formatter<vk::Extent3D> {
     auto format(const vk::Extent3D& ex, FormatContext& ctx) const {
         return std::format_to(ctx.out(), "({}, {}, {})", ex.width, ex.height, ex.depth);
     }
-};// namespace th
+};

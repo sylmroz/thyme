@@ -42,7 +42,7 @@ export struct TextureCreateInfo {
 };
 
 export auto createTexture(const vma::raii::Allocator& allocator, const vk::raii::Device& device,
-                          const TextureCreateInfo& texture_create_info) -> ImageMemoryImageView2;
+                          const TextureCreateInfo& texture_create_info, std::string_view debug_name) -> ImageMemoryImageView2;
 
 export class VulkanImageMemoryCreator {
 public:

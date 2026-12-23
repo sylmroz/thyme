@@ -12,10 +12,11 @@ namespace th {
 
 export [[nodiscard]] auto getMaxUsableSampleCount(vk::PhysicalDevice device) noexcept -> vk::SampleCountFlagBits;
 export [[nodiscard]] auto filterDevices(std::span<const vk::raii::PhysicalDevice> physical_devices,
-                                        vk::SurfaceKHR surface) -> std::vector<vk::raii::PhysicalDevice>;
+                                        vk::SurfaceKHR surface, Logger& logger)
+        -> std::vector<vk::raii::PhysicalDevice>;
 
-export [[nodiscard]] auto createLogicalDevice(const vk::raii::PhysicalDevice& physical_device, std::uint32_t queue_index)
-        -> vk::raii::Device;
+export [[nodiscard]] auto createLogicalDevice(const vk::raii::PhysicalDevice& physical_device,
+                                              std::uint32_t queue_index, Logger& logger) -> vk::raii::Device;
 
 export class PhysicalDevice2 {
 public:
@@ -30,7 +31,7 @@ export class PhysicalDevices2 {
     using iter = std::vector<PhysicalDevice2>::iterator;
 
 public:
-    explicit PhysicalDevices2(std::span<const vk::raii::PhysicalDevice> physical_devices);
+    explicit PhysicalDevices2(std::span<const vk::raii::PhysicalDevice> physical_devices, Logger& logger);
 
     [[nodiscard]] auto begin() noexcept -> iter {
         return physical_devices.begin();
@@ -39,7 +40,9 @@ public:
         return physical_devices.end();
     }
 
-    [[nodiscard]] auto front() noexcept -> PhysicalDevice2& { return physical_devices.front();}
+    [[nodiscard]] auto front() noexcept -> PhysicalDevice2& {
+        return physical_devices.front();
+    }
 
     [[nodiscard]] auto current() noexcept -> vk::raii::PhysicalDevice& {
         return front().physical_device;

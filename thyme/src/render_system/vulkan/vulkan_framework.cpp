@@ -3,11 +3,12 @@ module;
 module th.render_system.vulkan;
 
 #if !defined(NDEBUG)
-constexpr auto g_defaultEnabledExtensions =
-        std::array{ vk::KHRPortabilityEnumerationExtensionName, vk::EXTDebugUtilsExtensionName, vk::KHRGetPhysicalDeviceProperties2ExtensionName };
+constexpr auto g_defaultEnabledExtensions = std::array{ vk::EXTDebugUtilsExtensionName,
+                                                        vk::KHRGetPhysicalDeviceProperties2ExtensionName,
+                                                        vk::KHRDisplayExtensionName };
 constexpr auto g_validationLayers = std::array{ "VK_LAYER_KHRONOS_validation" };
 #else
-constexpr auto g_defaultEnabledExtensions = std::array{ vk::KHRPortabilityEnumerationExtensionName };
+constexpr auto g_defaultEnabledExtensions = std::array{};
 #endif
 
 namespace th {
@@ -39,6 +40,7 @@ VulkanFramework::VulkanFramework(const InitInfo& info,
 
     const auto enabled_extensions = mergeInstanceExtensions(g_defaultEnabledExtensions, window_extensions);
     if (!validateExtension(enabled_extensions)) {
+        m_logger.critical("Not all extensions supported! {} {}", g_defaultEnabledExtensions, window_extensions);
         throw std::runtime_error("All required extensions are not supported by device");
     }
 
@@ -56,7 +58,7 @@ VulkanFramework::VulkanFramework(const InitInfo& info,
 #if !defined(NDEBUG)
         if (validateLayers(g_validationLayers)) {
             return vk::InstanceCreateInfo{
-                .flags = vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR,
+                // .flags = vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR,
                 .pApplicationInfo = &application_info,
                 .enabledLayerCount = static_cast<std::uint32_t>(g_validationLayers.size()),
                 .ppEnabledLayerNames = g_validationLayers.data(),
@@ -67,7 +69,7 @@ VulkanFramework::VulkanFramework(const InitInfo& info,
         m_logger.warn("Validation layers are not available! Proceeding without them.");
 #endif
         return vk::InstanceCreateInfo{
-            .flags = vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR,
+            //.flags = vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR,
             .pApplicationInfo = &application_info,
             .enabledExtensionCount = static_cast<std::uint32_t>(enabled_extensions.size()),
             .ppEnabledExtensionNames = enabled_extensions.data(),

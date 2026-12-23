@@ -61,8 +61,8 @@ static auto hasRequiredQueues(const vk::PhysicalDevice physical_device,
     });
 }
 
-auto filterDevices(const std::span<const vk::raii::PhysicalDevice> physical_devices, const vk::SurfaceKHR surface)
-        -> std::vector<vk::raii::PhysicalDevice> {
+auto filterDevices(const std::span<const vk::raii::PhysicalDevice> physical_devices, const vk::SurfaceKHR surface,
+                   Logger& logger) -> std::vector<vk::raii::PhysicalDevice> {
     const auto filtered_devices =
             physical_devices | std::ranges::views::filter([surface](auto& physical_device) -> bool {
                 const auto deviceSupportExtensions = deviceHasAllRequiredExtensions(physical_device);
@@ -75,10 +75,23 @@ auto filterDevices(const std::span<const vk::raii::PhysicalDevice> physical_devi
                        && has_required_queues;
             })
             | std::ranges::to<std::vector<vk::raii::PhysicalDevice>>();
+    logger.debug("Filtered devices {}", filtered_devices.size());
     return filtered_devices;
 }
 
-auto createLogicalDevice(const vk::raii::PhysicalDevice& physical_device, std::uint32_t queue_index) -> vk::raii::Device {
+auto createLogicalDevice(const vk::raii::PhysicalDevice& physical_device, std::uint32_t queue_index, Logger& logger)
+        -> vk::raii::Device {
+    logger.debug("Attempt to create device");
+
+    const auto available_extensions = physical_device.enumerateDeviceExtensionProperties();
+    for (const char* required_ext : g_sDeviceExtensions) {
+        const bool supported = std::ranges::any_of(available_extensions, [required_ext](const auto& ext) {
+            return std::string_view(ext.extensionName) == required_ext;
+        });
+        if (!supported) {
+            logger.error("Unsupported device extension (possibly hidden by RenderDoc): {}", required_ext);
+        }
+    }
     float queue_priority{ 1.0 };
     const auto device_queue_create_infos = std::array{ vk::DeviceQueueCreateInfo{
             .queueFamilyIndex = queue_index,
@@ -88,44 +101,41 @@ auto createLogicalDevice(const vk::raii::PhysicalDevice& physical_device, std::u
 
 
     const auto physical_device_features = physical_device.getFeatures();
-    const auto features = vk::PhysicalDeviceFeatures2{
-        .features = vk::PhysicalDeviceFeatures{
-            .sampleRateShading = physical_device_features.sampleRateShading,
-            .fillModeNonSolid = physical_device_features.fillModeNonSolid,
-            .wideLines = physical_device_features.wideLines,
-            .largePoints = physical_device_features.largePoints,
-            .samplerAnisotropy = physical_device_features.samplerAnisotropy
-        }
-    };
 
-    constexpr auto vulkan11_features = vk::PhysicalDeviceVulkan11Features{
-        .shaderDrawParameters = true
-    };
-
-    constexpr auto vulkan12_features =
-            vk::PhysicalDeviceVulkan12Features{ .descriptorIndexing = true, .bufferDeviceAddress = true };
-
-    constexpr auto vulkan13_features =
-            vk::PhysicalDeviceVulkan13Features{ .synchronization2 = true, .dynamicRendering = true };
-
-
-    const auto feature_chain = vk::StructureChain{ features, vulkan11_features, vulkan12_features, vulkan13_features };
-
-    const auto device_create_info = vk::StructureChain(
+    auto device_create_info = vk::StructureChain(
             vk::DeviceCreateInfo{ .queueCreateInfoCount = static_cast<std::uint32_t>(device_queue_create_infos.size()),
                                   .pQueueCreateInfos = device_queue_create_infos.data(),
                                   .enabledExtensionCount = static_cast<std::uint32_t>(g_sDeviceExtensions.size()),
                                   .ppEnabledExtensionNames = g_sDeviceExtensions.data() },
-            feature_chain.get<vk::PhysicalDeviceFeatures2>());
-    return vk::raii::Device(physical_device, device_create_info.get<vk::DeviceCreateInfo>());
+            vk::PhysicalDeviceFeatures2{
+                    .features =
+                            vk::PhysicalDeviceFeatures{ .sampleRateShading = physical_device_features.sampleRateShading,
+                                                        .fillModeNonSolid = physical_device_features.fillModeNonSolid,
+                                                        .wideLines = physical_device_features.wideLines,
+                                                        .largePoints = physical_device_features.largePoints,
+                                                        .samplerAnisotropy =
+                                                                physical_device_features.samplerAnisotropy } },
+            vk::PhysicalDeviceVulkan11Features{ .shaderDrawParameters = true },
+            vk::PhysicalDeviceVulkan12Features{ .descriptorIndexing = true, .bufferDeviceAddress = true },
+            vk::PhysicalDeviceVulkan13Features{ .synchronization2 = true, .dynamicRendering = true }
+
+    );
+    try {
+        return vk::raii::Device(physical_device, device_create_info.get<vk::DeviceCreateInfo>());
+    } catch (const vk::SystemError& err) {
+        logger.critical("{}", err.what());
+        throw;
+    }
 }
 
 PhysicalDevice2::PhysicalDevice2(const vk::raii::PhysicalDevice& physical_device)
     : physical_device(physical_device), max_msaa_samples(getMaxUsableSampleCount(physical_device)),
       device_name(physical_device.getProperties().deviceName.data()) {}
 
-PhysicalDevices2::PhysicalDevices2(std::span<const vk::raii::PhysicalDevice> physical_devices)
-    : physical_devices(sortPhysicalDevices(physical_devices)) {}
+PhysicalDevices2::PhysicalDevices2(std::span<const vk::raii::PhysicalDevice> physical_devices, Logger& logger)
+    : physical_devices(sortPhysicalDevices(physical_devices)) {
+    logger.debug("Chosen physical device {}", current().getProperties().deviceName);
+}
 
 std::vector<PhysicalDevice2>
         PhysicalDevices2::sortPhysicalDevices(const std::span<const vk::raii::PhysicalDevice> physical_devices) {

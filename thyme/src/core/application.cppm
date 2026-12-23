@@ -35,6 +35,10 @@ public:
         return 2;
     }
 
+    /*[[nodiscard]] auto createImage(TextureCreateInfo texture_create_info) -> ImageMemoryImageView2 {
+        return createTexture(m_allocator, m_logical_device, std::move(texture_create_info));
+    }*/
+
 protected:
     WindowedApplicationInitInfo m_application_init_info;
     WindowEventsHandlers m_window_events_handlers;

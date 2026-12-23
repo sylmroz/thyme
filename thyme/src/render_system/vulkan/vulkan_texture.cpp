@@ -1,5 +1,7 @@
 module;
 
+#include <vulkan/vulkan_core.h>
+
 module th.render_system.vulkan;
 
 namespace th {
@@ -137,7 +139,7 @@ auto VulkanImageMemoryCreator::create(const vk::raii::PhysicalDevice& physical_d
 }
 
 auto createTexture(const vma::raii::Allocator& allocator, const vk::raii::Device& device,
-                   const TextureCreateInfo& texture_create_info) -> ImageMemoryImageView2 {
+                   const TextureCreateInfo& texture_create_info, std::string_view debug_name) -> ImageMemoryImageView2 {
     auto image = allocator.createImage(
             vk::ImageCreateInfo{
                     .imageType = vk::ImageType::e2D,
@@ -161,6 +163,11 @@ auto createTexture(const vma::raii::Allocator& allocator, const vk::raii::Device
                                                            .levelCount = texture_create_info.mip_levels,
                                                            .baseArrayLayer = 0u,
                                                            .layerCount = 1u } });
+    device.setDebugUtilsObjectNameEXT(vk::DebugUtilsObjectNameInfoEXT{
+        .objectType = vk::ObjectType::eImage,
+        .objectHandle = (std::uint64_t)(VkImage)*image,
+        .pObjectName = debug_name.data()
+    });
     return ImageMemoryImageView2{ .image = std::move(image), .image_view = std::move(image_view) };
 }
 

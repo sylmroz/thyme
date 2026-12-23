@@ -88,8 +88,8 @@ VKAPI_ATTR auto VKAPI_CALL debugCallback(const vk::DebugUtilsMessageSeverityFlag
     const auto message_type_str = vk::to_string(message_types);
     const auto message = std::format("[{}]: Name: {}, Message: {}{}",
                                      message_type_str,
-                                     callback_data->pMessageIdName,
-                                     callback_data->pMessage,
+                                     std::string(callback_data->pMessageIdName),
+                                     std::string(callback_data->pMessage),
                                      message_details);
     const auto logger = static_cast<Logger*>(user_data);
     switch (message_severity) {

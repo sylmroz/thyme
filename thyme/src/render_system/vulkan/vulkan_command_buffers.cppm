@@ -4,7 +4,9 @@ import std;
 
 import vulkan;
 
+import th.core.events;
 import th.core.logger;
+import :texture;
 
 namespace th {
 
@@ -33,6 +35,10 @@ public:
         return m_state == State::Submitted;
     }
 
+    void addToDeletionQueue(ImageMemoryImageView2 object) {
+        m_hold_deletion_data.emplace_back(std::move(object));
+    }
+
 private:
     State m_state{ State::Idle };
 
@@ -43,6 +49,7 @@ private:
     vk::raii::CommandBuffer m_command_buffer;
     vk::raii::Fence m_fence;
     std::vector<vk::Semaphore> m_depend_semaphores;
+    std::vector<ImageMemoryImageView2> m_hold_deletion_data;
 };
 
 export class VulkanCommandBuffersPool2 {
@@ -69,6 +76,7 @@ public:
 
      void submit(const vk::Semaphore semaphore) {
         get().submit(vk::PipelineStageFlagBits::eColorAttachmentOutput, semaphore);
+        m_previous = m_current;
         m_current = (m_current + 1) % static_cast<std::uint32_t>(m_command_buffers.size());
     }
 
@@ -78,8 +86,13 @@ public:
         }
     }
 
+    void putObjectToDeletionQueue(ImageMemoryImageView2 object) {
+        m_command_buffers[m_previous].addToDeletionQueue(std::move(object));
+    }
+
 private:
     std::uint32_t m_current{ 0 };
+    std::uint32_t m_previous{ 0 };
     std::vector<VulkanCommandBuffer2> m_command_buffers;
 };
 

@@ -3,8 +3,11 @@ module;
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_vulkan.h>
+#include <vulkan/vulkan_core.h>
 
 export module imgui;
+
+import vulkan;
 
 export {
 using ::ImGuiIO;
@@ -15,6 +18,7 @@ using ::ImFont;
 using ::ImGuiID;
 using ::ImGuiViewport;
 using ::ImGuiWindowFlags;
+using ::ImTextureRef;
 
 
 using ::ImGuiDockNodeFlags;
@@ -152,6 +156,16 @@ using ::ImGui_ImplVulkan_Shutdown;
 using ::ImGui_ImplVulkan_RenderDrawData;
 using ::ImGui_ImplGlfw_Shutdown;
 using ::ImGui_ImplVulkan_PipelineInfo;
+using ::ImGui_ImplVulkan_AddTexture;
+
+vk::DescriptorSet imGuiAddTexture(vk::Sampler sampler, vk::ImageView image_view,
+                                              vk::ImageLayout image_layout) {
+    return ::ImGui_ImplVulkan_AddTexture(sampler, image_view, static_cast<VkImageLayout>(image_layout));
+}
+vk::DescriptorSet imGuiAddTexture(vk::ImageView image_view,
+                                              vk::ImageLayout image_layout) {
+    return ::ImGui_ImplVulkan_AddTexture(image_view, static_cast<VkImageLayout>(image_layout));
+}
 }
 
 export namespace ImGui {
@@ -185,6 +199,9 @@ using ::ImGui::InputFloat;
 using ::ImGui::InputFloat2;
 using ::ImGui::InputFloat3;
 using ::ImGui::InputFloat4;
+using ::ImGui::DockSpaceOverViewport;
+using ::ImGui::GetContentRegionAvail;
+using ::ImGui::Image;
 
 using ::ImGui::ShowDemoWindow;
 

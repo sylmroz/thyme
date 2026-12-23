@@ -42,6 +42,9 @@ public:
         m_command_buffers_pool.flush(device);
     }
 
+    void putObjectToDeletionQueue(ImageMemoryImageView2 object) {
+        m_command_buffers_pool.putObjectToDeletionQueue(std::move(object));
+    }
 
     vk::raii::CommandPool m_command_pool;
 

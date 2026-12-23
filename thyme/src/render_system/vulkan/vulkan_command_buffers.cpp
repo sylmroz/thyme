@@ -1,5 +1,7 @@
 module;
 
+#include <vulkan/vulkan_core.h>
+
 module th.render_system.vulkan;
 
 import std;
@@ -17,7 +19,13 @@ VulkanCommandBuffer2::VulkanCommandBuffer2(const vk::raii::Device& device, const
                                                                         .commandBufferCount = 1u,
                                                                 })
                                           .front()) },
-      m_fence{ device, vk::FenceCreateInfo{} } {}
+      m_fence{ device, vk::FenceCreateInfo{} } {
+    device.setDebugUtilsObjectNameEXT(vk::DebugUtilsObjectNameInfoEXT{
+        .objectType = vk::ObjectType::eCommandBuffer,
+        .objectHandle = (std::uint64_t)(VkCommandBuffer)*m_command_buffer,
+        .pObjectName = "my command buffer"
+    });
+}
 
 auto VulkanCommandBuffer2::getBuffer(const vk::raii::Device& device) -> vk::CommandBuffer {
     start(device);
@@ -31,6 +39,7 @@ void VulkanCommandBuffer2::reset(const vk::raii::Device& device) {
             throw std::runtime_error("Failed to wait for a complete fence");
         }
         device.resetFences({ m_fence });
+        m_hold_deletion_data.clear();
     }
     m_depend_semaphores.clear();
     m_command_buffer.reset();

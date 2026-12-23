@@ -27,14 +27,15 @@ struct TextureDataInternal {
 
 export class TextureManager {
 public:
-    using TextureCreator = std::function<ImageMemoryImageView2(TextureCreateInfo)>;
-    explicit TextureManager(TextureCreator texture_creator);
+    using TextureCreator = std::function<ImageMemoryImageView2(TextureCreateInfo, std::string_view)>;
+    explicit TextureManager(TextureCreator texture_creator, std::function<void(ImageMemoryImageView2)> add_to_deletion_queue);
 
     [[nodiscard]] auto createTexture(const std::string& name, const TextureCreateInfo& texture_create_info)
             -> TextureData;
 
 private:
     TextureCreator m_texture_creator;
+    std::function<void(ImageMemoryImageView2&&)> m_add_to_deletion_queue;
     std::vector<TextureDataInternal> m_textures;
 };
 
