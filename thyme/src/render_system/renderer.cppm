@@ -6,6 +6,7 @@ import vulkan;
 
 import th.render_system.vulkan;
 import th.core.logger;
+import th.render_system.deletion_scheduler;
 import th.render_system.render_graph;
 import th.render_system.vulkan;
 
@@ -43,7 +44,11 @@ public:
     }
 
     void putObjectToDeletionQueue(ImageMemoryImageView2 object) {
-        m_command_buffers_pool.putObjectToDeletionQueue(std::move(object));
+        m_deletion_scheduler.putImage(std::move(object));
+    }
+
+    void scheduleDeletion(std::function<void()> on_delete) {
+        m_deletion_scheduler.scheduleDeletion(std::move(on_delete));
     }
 
     vk::raii::CommandPool m_command_pool;
@@ -51,6 +56,7 @@ public:
 private:
     vk::raii::Queue m_queue;
     VulkanCommandBuffersPool2 m_command_buffers_pool;
+    DeletionScheduler m_deletion_scheduler;
 
     std::vector<GpuStaticMesh> m_meshes;
 };

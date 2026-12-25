@@ -157,14 +157,13 @@ using ::ImGui_ImplVulkan_RenderDrawData;
 using ::ImGui_ImplGlfw_Shutdown;
 using ::ImGui_ImplVulkan_PipelineInfo;
 using ::ImGui_ImplVulkan_AddTexture;
+using ::ImGui_ImplVulkan_RemoveTexture;
 
-vk::DescriptorSet imGuiAddTexture(vk::Sampler sampler, vk::ImageView image_view,
-                                              vk::ImageLayout image_layout) {
-    return ::ImGui_ImplVulkan_AddTexture(sampler, image_view, static_cast<VkImageLayout>(image_layout));
-}
-vk::DescriptorSet imGuiAddTexture(vk::ImageView image_view,
-                                              vk::ImageLayout image_layout) {
+[[nodiscard]] auto imGuiAddTexture(const vk::ImageView image_view, vk::ImageLayout image_layout) -> vk::DescriptorSet {
     return ::ImGui_ImplVulkan_AddTexture(image_view, static_cast<VkImageLayout>(image_layout));
+}
+void imGuiRemoveTexture(const vk::DescriptorSet descriptor_set) {
+    ::ImGui_ImplVulkan_RemoveTexture(descriptor_set);
 }
 }
 

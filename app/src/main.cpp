@@ -119,14 +119,13 @@ public:
         m_dock_space_id = ImGui::GetID("DockSpace");
         ImGui::DockSpaceOverViewport(m_dock_space_id, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
         ImGui::Begin("Viewport");
-        const auto available_size = ImGui::GetContentRegionAvail();
-        if (available_size.x != m_viewport_size.x || available_size.y != m_viewport_size.y) {
-            // put data to deletion queue. But how to make it??
-        }
-        m_viewport_size = available_size;
+        m_viewport_size = ImGui::GetContentRegionAvail();
         const auto& scene_texture = context.getTexture(scene_texture_id);
-        const auto descriptor_set = imGuiAddTexture(scene_texture.image_view, vk::ImageLayout::eShaderReadOnlyOptimal);
-        ImGui::Image(ImTextureRef(descriptor_set),
+        m_renderer.scheduleDeletion([descriptor_set = m_descriptor_set] {
+            imGuiRemoveTexture(descriptor_set);
+        });
+        m_descriptor_set = imGuiAddTexture(scene_texture.image_view, vk::ImageLayout::eShaderReadOnlyOptimal);
+        ImGui::Image(ImTextureRef(m_descriptor_set),
                      { static_cast<float>(scene_texture.texture_data.extent.width),
                        static_cast<float>(scene_texture.texture_data.extent.height) });
 
@@ -142,6 +141,7 @@ private:
     ImGuiID m_dock_space_id;
     std::optional<SceneView> m_scene_view;
     ImVec2 m_viewport_size{};
+    vk::DescriptorSet m_descriptor_set;
 };
 
 auto main() -> int {

@@ -147,4 +147,8 @@ void WindowedApplication::run() {
     m_logical_device.waitIdle();
 }
 
+void WindowedApplication::sheduleDeletion(std::function<void()> on_delete) {
+    
+}
+
 }// namespace th

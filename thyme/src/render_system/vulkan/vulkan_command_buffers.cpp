@@ -11,7 +11,7 @@ import th.core.logger;
 namespace th {
 
 VulkanCommandBuffer2::VulkanCommandBuffer2(const vk::raii::Device& device, const vk::CommandPool command_pool,
-                                         const vk::Queue queue, Logger& logger)
+                                           const vk::Queue queue, std::function<void()> on_reset_fence, Logger& logger)
     : m_logger{ logger }, m_queue{ queue },
       m_command_buffer{ std::move(device.allocateCommandBuffers(vk::CommandBufferAllocateInfo{
                                                                         .commandPool = command_pool,
@@ -19,12 +19,11 @@ VulkanCommandBuffer2::VulkanCommandBuffer2(const vk::raii::Device& device, const
                                                                         .commandBufferCount = 1u,
                                                                 })
                                           .front()) },
-      m_fence{ device, vk::FenceCreateInfo{} } {
-    device.setDebugUtilsObjectNameEXT(vk::DebugUtilsObjectNameInfoEXT{
-        .objectType = vk::ObjectType::eCommandBuffer,
-        .objectHandle = (std::uint64_t)(VkCommandBuffer)*m_command_buffer,
-        .pObjectName = "my command buffer"
-    });
+      m_fence{ device, vk::FenceCreateInfo{} }, m_on_reset_fence(on_reset_fence) {
+    device.setDebugUtilsObjectNameEXT(
+            vk::DebugUtilsObjectNameInfoEXT{ .objectType = vk::ObjectType::eCommandBuffer,
+                                             .objectHandle = (std::uint64_t)(VkCommandBuffer)*m_command_buffer,
+                                             .pObjectName = "my command buffer" });
 }
 
 auto VulkanCommandBuffer2::getBuffer(const vk::raii::Device& device) -> vk::CommandBuffer {
@@ -39,6 +38,7 @@ void VulkanCommandBuffer2::reset(const vk::raii::Device& device) {
             throw std::runtime_error("Failed to wait for a complete fence");
         }
         device.resetFences({ m_fence });
+        m_on_reset_fence();
         m_hold_deletion_data.clear();
     }
     m_depend_semaphores.clear();
@@ -84,12 +84,20 @@ void VulkanCommandBuffer2::waitFor(const vk::raii::Device& device, vk::Semaphore
 }
 
 VulkanCommandBuffersPool2::VulkanCommandBuffersPool2(const vk::raii::Device& device, const vk::CommandPool command_pool,
-                                                   const vk::Queue graphic_queue, const std::size_t capacity,
-                                                   Logger& logger) {
-    std::generate_n(
-            std::back_inserter(m_command_buffers), capacity, [&device, command_pool, graphic_queue, &logger]() mutable {
-                return VulkanCommandBuffer2{ device, command_pool, graphic_queue, logger };
-            });
+                                                     const vk::Queue graphic_queue, const std::size_t capacity,
+                                                     Logger& logger) {
+    std::uint32_t i{ 0 };
+    std::generate_n(std::back_inserter(m_command_buffers),
+                    capacity,
+                    [&device, command_pool, graphic_queue, &logger, &i, this]() mutable {
+                        return VulkanCommandBuffer2{ device,
+                                                     command_pool,
+                                                     graphic_queue,
+                                                     [index = i++, this] {
+                                                         m_on_fence_reset.invoke(index);
+                                                     },
+                                                     logger };
+                    });
 }
 
 }// namespace th

@@ -1,4 +1,5 @@
 SET(MODULE_FILES
+        deletion_scheduler.cppm
         driver.cppm
         renderer.cppm
         texture_manager.cppm
@@ -6,6 +7,7 @@ SET(MODULE_FILES
 )
 
 set(SRC_FILES
+        deletion_scheduler.cpp
         renderer.cpp
         texture_manager.cpp
 )

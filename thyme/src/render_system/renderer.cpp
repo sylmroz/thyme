@@ -10,7 +10,14 @@ Renderer::Renderer(const vk::raii::Device& device, const std::uint32_t graphic_q
               vk::CommandPoolCreateInfo{ .flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
                                          .queueFamilyIndex = graphic_queue_index })),
       m_queue(device.getQueue(graphic_queue_index, 0)),
-      m_command_buffers_pool(device, m_command_pool, m_queue, max_frames_in_flight, logger) {
+      m_command_buffers_pool(device, m_command_pool, m_queue, max_frames_in_flight, logger),
+      m_deletion_scheduler(max_frames_in_flight) {
+    m_command_buffers_pool.onPreSubmitReset([this](const std::uint32_t current_queue) {
+        m_deletion_scheduler.setCurrentDeletionQueue(current_queue);
+    });
+    m_command_buffers_pool.onFenceReset([this](const std::uint32_t queue_index) {
+        m_deletion_scheduler.purgeQueue(queue_index);
+    });
     logger.debug("Renderer created");
 }
 
