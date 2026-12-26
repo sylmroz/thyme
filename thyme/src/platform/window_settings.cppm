@@ -13,19 +13,24 @@ public:
     explicit WindowSettings(WindowConfig default_config) : m_config{ std::move(default_config) } {
         load();
     }
+
     [[nodiscard]] auto getConfig() const -> WindowConfig {
         return m_config;
     }
 
+    void updateSettings(const std::function<void(WindowConfig& updated_settings)>& on_mutate_setting);
+
     void setResolution(const glm::uvec2 resolution) {
-        m_config.width = resolution.x;
-        m_config.height = resolution.y;
-        save();
+        updateSettings([resolution](WindowConfig& config) {
+            config.width = resolution.x;
+            config.height = resolution.y;
+        });
     }
 
     void setMaximized(const bool maximized) {
-        m_config.maximized = maximized;
-        save();
+        updateSettings([maximized](WindowConfig& config) {
+            config.maximized = maximized;
+        });
     }
 
 private:
@@ -36,6 +41,7 @@ private:
 
 private:
     WindowConfig m_config;
+    std::mutex m_mutex;
 };
 
 }// namespace th

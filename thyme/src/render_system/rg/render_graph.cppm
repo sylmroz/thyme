@@ -123,7 +123,12 @@ private:
             -> std::vector<ResourceLifetime>;
     // [[nodiscard]] auto cullPasses(const std::vector<std::vector<TouchType>>& touches_list) const -> std::vector<bool>;
 
-    [[nodiscard]] auto createContext(const uint32_t frame_index, const std::span<const GpuStaticMesh> meshes) const -> RenderGraphContext;
+    [[nodiscard]] auto createContext(uint32_t frame_index, std::span<const GpuStaticMesh> meshes) const
+            -> RenderGraphContext;
+
+    void flushBarriers(const Driver& driver, vk::CommandBuffer command_buffer,
+                       std::span<const ImageGraphTransition> transitions,
+                       const RenderGraphContext& render_graph_context);
 
 private:
     std::vector<Pass> m_passes;
@@ -132,6 +137,7 @@ private:
     std::vector<RenderGraphPass> m_execute_passes;
 
     std::vector<RenderGraphTexture> m_textures;
+
     std::vector<RenderGraphImageTransition> m_last_texture_transition;
 
     std::vector<std::uint32_t> m_sorted_passes;

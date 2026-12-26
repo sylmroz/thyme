@@ -23,6 +23,14 @@ static void from_json(const nlohmann::json& j, WindowConfigFile& cfg) {
 
 namespace th {
 
+void WindowSettings::updateSettings(const std::function<void(WindowConfig& updated_settings)>& on_mutate_setting) {
+    std::scoped_lock lock{ m_mutex };
+    auto new_config = m_config;
+    on_mutate_setting(new_config);
+    m_config = new_config;
+    save();
+}
+
 void WindowSettings::load() {
     const auto path_to_file = getPathToFile();
     if (!std::filesystem::exists(path_to_file)) {

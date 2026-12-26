@@ -74,39 +74,32 @@ void RenderGraph::compile() {
         auto& transitions = m_execute_passes[index].transitions;
 
 
-        for (auto& [handle, transition] : render_graph_builder.m_textures) {
-            auto& last_transition_state = m_last_texture_transition[handle.id];
-            // That's a good question. If both access are read, there is no need in transition, right?
-            /*const auto schedule_transition =
-                    last_transition_state.transition.layout != transition.transition.layout
-                    || last_transition_state.transition.access_flag_bits != transition.transition.access_flag_bits
-                    || last_transition_state.transition.pipeline_stage != transition.transition.pipeline_stage
-                    || last_transition_state.transition.pipeline_stage != transition.transition.pipeline_stage;*/
-            const auto schedule_transition =
-                    last_transition_state.access_type == AccessType::Read && transition.access_type == AccessType::Read;
-            if (!schedule_transition) {
-                transitions.push_back(ImageGraphTransition{
-                        .resource = handle, .from = last_transition_state.transition, .to = transition.transition });
+        for (auto& [handle, current_transition] : render_graph_builder.m_textures) {
+            auto& prev_transition = m_last_texture_transition[handle.id];
+            const auto hazard_exists = prev_transition.access_type == AccessType::Write
+                                       || current_transition.access_type == AccessType::Write;
+
+            if (!hazard_exists) {
+                prev_transition.transition.pipeline_stage |= current_transition.transition.pipeline_stage;
+                continue;
             }
-            last_transition_state = transition;
+
+            transitions.push_back(ImageGraphTransition{
+                    .resource = handle, .from = prev_transition.transition, .to = current_transition.transition });
+
+            prev_transition = current_transition;
         }
     }
 }
 
 void RenderGraph::execute(const Driver& driver, const vk::CommandBuffer command_buffer, const std::uint32_t frame_index,
-                          const std::span<const GpuStaticMesh> meshes, [[maybe_unused]] const vk::Extent2D viewport_size) {
+                          const std::span<const GpuStaticMesh> meshes,
+                          [[maybe_unused]] const vk::Extent2D viewport_size) {
 
     const auto render_graph_context = createContext(frame_index, meshes);
     for (const auto index : m_sorted_passes) {
         [[maybe_unused]] auto& [exec, transitions, name] = m_execute_passes[index];
-        DependencyTracker dependency_tracker;
-        for (const auto& [resource, from, to] : transitions) {
-            const auto image_data = render_graph_context.getTexture(resource);
-            ImageLayoutTransitionState state(
-                    image_data.image, image_data.texture_data.aspect_flags, image_data.texture_data.mip_levels, from);
-            dependency_tracker.addImageBarrier(state.getImageMemoryBarrier(to));
-        }
-        dependency_tracker.flush(driver, command_buffer);
+        flushBarriers(driver, command_buffer, transitions, render_graph_context);
         exec.execute(render_graph_context, command_buffer, driver);
     }
 }
@@ -236,6 +229,20 @@ auto RenderGraph::createContext(const uint32_t frame_index, const std::span<cons
                 },
         .meshes = meshes,
     };
+}
+
+void RenderGraph::flushBarriers(const Driver& driver, const vk::CommandBuffer command_buffer,
+                                const std::span<const ImageGraphTransition> transitions,
+                                const RenderGraphContext& render_graph_context) {
+
+    DependencyTracker dependency_tracker;
+    for (const auto& [resource, from, to] : transitions) {
+        const auto image_data = render_graph_context.getTexture(resource);
+        ImageLayoutTransitionState state(
+                image_data.image, image_data.texture_data.aspect_flags, image_data.texture_data.mip_levels, from);
+        dependency_tracker.addImageBarrier(state.getImageMemoryBarrier(to));
+    }
+    dependency_tracker.flush(driver, command_buffer);
 }
 
 /*auto th::RenderGraph::cullPasses(const std::vector<std::vector<TouchType>>& touches_list) const -> std::vector<bool> {
